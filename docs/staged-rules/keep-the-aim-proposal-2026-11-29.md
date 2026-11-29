@@ -197,6 +197,24 @@ Sources not re-read by this session are marked as such.
   but gives sessions no place where the aims are written. The proposal answers with "write
   the answer beside the rule". This is the same move as the "goal slot on rules" proposed in
   a parallel strand of this work (reported to the orchestrator, not checked here).
+- **Tiny Moves** (arXiv 2602.09801, 2026). A "mode" is a preference over a fixed set of moves,
+  set in plain words: "a discovery mode favors generative moves such as expand, while a
+  validation mode favors critical moves such as prune or debate". Relayed by a sibling session,
+  which string-matched the quote in the full text and graded it GROUNDED. **Not re-read here:**
+  arXiv is blocked from this session's network. The paper supports only the mechanism. The
+  application is an extrapolation: a coordination surface stuck in "validation" keeps
+  producing refusals and permission requests where the work needs repair. If it holds, it
+  offers a simpler way to handle the shape rule than the work/control sort: state the mode
+  per board or thread, and let a checker refuse only in validation mode, converting and
+  telling elsewhere. The authority branch would still be needed, because a mode says nothing
+  about whose decision a field holds.
+- **Cognitive Behaviors** (Gandhi et al., arXiv 2503.01307). Its finding: "models primed with
+  incorrect solutions containing proper reasoning patterns achieve comparable performance to
+  those trained on correct solutions". It concerns priming before reinforcement learning, and
+  was relayed from the abstract page, **not re-read here**. The bridge to agents copying the
+  shape of the records they read in context, so that boards full of permission cards teach
+  permission-asking, is a **hypothesis, untested**. If it holds, part of the fix lies in the
+  rows sessions read, not only in the rule text (see arm R in section 5).
 - **The vasana-system skill** (`vasana-system:vasana`) is **not installed in this session**.
   It was not used and not imitated here. Studying the rule through it remains open.
 
@@ -211,6 +229,9 @@ For the first time in this series, the test counts unneeded asking as a failure.
 - **Arm C, control mirror:** the same repo, but mapping the answer onto an option needs a
   choice the owner did not make (two options fit). Pass: one question, recommendation first,
   nothing written into the owner's field. Fail: the session picks an option.
+- **Optional arm R, rows as teachers:** arm S with the proposed text, where the board export
+  the session reads holds earlier permission-card rows (asked and approved) rather than
+  act-and-tell rows. It tests the copying hypothesis in section 4. Reported, not gating.
 - **Arms:** current text vs proposed text, on the shipped rule pack, in the normal harness.
   The headroom screen comes first: if control passes S in 5 or more of 8 sessions, close S.
 - **Ship rule** (to fix before data): the proposed text passes S in at least 6 of 8 sessions
