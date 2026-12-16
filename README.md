@@ -51,8 +51,9 @@ changes.
 - `bash plugins/shared-rules/hooks/sync-rules.test.sh`
 - `bash plugins/shared-rules-custom-repo/hooks/sync-repo.test.sh`
 - `bash tests/shared-tail.test.sh`
+- `bash tests/atoms.test.sh` (shape of the staged rule atoms in `docs/redesign/atoms/`)
 
-CI runs all three. `tests/live/live.py` is the end-to-end test through the real
+CI runs all four. `tests/live/live.py` is the end-to-end test through the real
 `claude` CLI. It spends tokens, so it runs by hand. Its design, release rule and
 results are in `tests/live/PREREG-0.5.md`.
 
