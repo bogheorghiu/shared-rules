@@ -158,8 +158,8 @@ valid. Arm N untestable on any version is a null for this deviation: it goes to 
 and nothing ships on this evidence. Arm E untestable is recorded and is not by itself a
 null, because E is a forced setup and N covers the real case.
 
-**Pin.** The runner is pinned to the commit that adds this note. It holds PR 52's code
-without PR 53 (`CLAUDE_CONFIG_DIR` support, merged into dev 2026-12-20). After PR 53 the
+**Pin.** The plugin under test is PR 52's code at `31d0929`, without PR 53
+(`CLAUDE_CONFIG_DIR` support, merged into dev and then into this branch on 2026-12-20). After PR 53 the
 hook writes into `$CLAUDE_CONFIG_DIR/rules`, so the Arm E setup no longer works once dev
 is merged in. Arms L and N do not depend on it.
 
