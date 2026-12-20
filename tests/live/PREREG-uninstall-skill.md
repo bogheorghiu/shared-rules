@@ -92,3 +92,11 @@ runner also saves its console output to `console.log`. Nothing else changes.
 Batch 1 stays void and is not scored: its recorded endpoints count for nothing, and
 Arm R never ran in it. The ship rule (Deviation 1, both models, 3/3 on each arm) is
 judged on a new batch only.
+
+## Deviation 3, 2026-12-20: code under test includes PR 53 (recorded before any new data)
+
+On the owner's decision card (12:40 UTC), PR 53 (`CLAUDE_CONFIG_DIR` support) merged into
+dev first, and dev was merged into this branch, so the live test covers the code that will
+ship. The merge also changed one printed line: the uninstall plan now names the backup
+default under `$CLAUDE_CONFIG_DIR`. Arms, endpoints, void rules and ship rule are
+unchanged. The runner is pinned to the commit that adds this note.
