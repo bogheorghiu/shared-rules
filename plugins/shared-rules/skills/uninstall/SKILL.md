@@ -1,6 +1,7 @@
 ---
 name: uninstall
 description: Use when the user wants to uninstall the shared-rules plugin or stop using its rules. Removes the rule files they never changed and asks what to do with the ones they edited, before they uninstall the plugin.
+disable-model-invocation: true
 ---
 
 # Remove the shared-rules rules before uninstalling

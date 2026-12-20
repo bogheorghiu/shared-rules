@@ -110,6 +110,58 @@ combine)   # combine both|replace [backup-folder]: alongside the bundled shared-
     *) echo "usage: combine both|replace [backup-folder]" >&2; exit 1 ;;
     esac
     exit 0 ;;
+uninstall)   # uninstall [remove [leave|backup|delete] [backup-folder]]: before the add-on is uninstalled
+    # Claude Code runs nothing when a plugin is uninstalled, and the mirror folder is outside
+    # the data folder that uninstalling deletes, so the user runs this first. A file that
+    # matches the user's repo at the mirrored commit is a copy and goes; a file changed or
+    # added here since is not in the repo, so only the user decides what happens to it.
+    [ -f "$TARGET/$MANIFEST" ] || { echo "[$NAME] No rules folder made by this add-on at $TARGET; nothing to remove."; exit 0; }
+    at=$(mirrored)
+    mine=$(files_in "$TARGET" | while IFS= read -r f; do
+        git -C "$CACHE" show "$at:rules/$f" 2>/dev/null | cmp -s - "$TARGET/$f" || echo "$f"
+    done)
+    is_mine() { [ -n "$mine" ] && printf '%s\n' "$mine" | grep -qxF "$1"; }
+    if [ "${2:-}" != remove ]; then
+        echo "[$NAME] Removing the add-on's copy of your repo's rules from $TARGET."
+        echo "These files match the repo; they will be deleted (the repo keeps them):"
+        files_in "$TARGET" | while IFS= read -r f; do is_mine "$f" || echo "    $f"; done
+        if [ -z "$mine" ]; then
+            echo "Nothing there was changed or added outside the repo. To remove them, run:"
+            echo "    $(cmd_prefix) uninstall remove"
+        else
+            echo "These were changed or added here and are not in the repo:"
+            printf '%s\n' "$mine" | sed 's/^/    /'
+            echo "Ask the user what to do with those; do not choose for them:"
+            echo "1. Leave them where they are: they keep loading in every session, as the user's own rules. Run:"
+            echo "    $(cmd_prefix) uninstall remove leave"
+            echo "2. Move them to a backup folder, where they no longer load (default $CONFIG_HOME/shared-rules-backups/<date-time>, or one they name). Run:"
+            echo "    $(cmd_prefix) uninstall remove backup [backup-folder]"
+            echo "3. Delete them too. Run:"
+            echo "    $(cmd_prefix) uninstall remove delete"
+        fi
+        [ -e "$REPLACED" ] && echo "The bundled shared-rules set is switched off because the user chose to replace it. If shared-rules stays installed, its next session offers to switch it back on."
+        exit 0
+    fi
+    how="${3:-}"
+    if [ -n "$mine" ]; then
+        case "$how" in leave|backup|delete) ;; *) echo "[$NAME] Files in $TARGET were changed or added outside the repo; say what to do with them: uninstall remove leave|backup|delete" >&2; exit 1 ;; esac
+    fi
+    lock || { echo "[$NAME] A session start is updating the rules; try again in a minute." >&2; exit 1; }
+    b="${4:-$(new_backup)}"
+    while IFS= read -r f; do
+        if ! is_mine "$f"; then rm -f "${TARGET:?}/${f:?}" || { unlock; echo "[$NAME] Could not delete $TARGET/$f." >&2; exit 1; }
+        elif [ "$how" = backup ]; then mkdir -p "$b/$(dirname "$f")" && mv "$TARGET/$f" "$b/$f" || { unlock; echo "[$NAME] Could not move $TARGET/$f to $b." >&2; exit 1; }
+        elif [ "$how" = delete ]; then rm -f "${TARGET:?}/${f:?}"
+        fi
+    done < <(files_in "$TARGET")
+    rm -f "${TARGET:?}/$MANIFEST"
+    find "$TARGET" -depth -type d -empty -delete 2>/dev/null
+    unlock
+    [ "$how" = backup ] && [ -n "$mine" ] && echo "[$NAME] The user's changed and added files are in $b."
+    if [ -e "$TARGET" ]; then echo "[$NAME] Removed the add-on's copies. The user's files stay in $TARGET and keep loading as their own."
+    else echo "[$NAME] Removed $TARGET."; fi
+    echo "[$NAME] Now uninstall the add-on: /plugin uninstall $NAME@claude-rules (or, in a shell, claude plugin uninstall $NAME@claude-rules). If it stays installed, the next session mirrors the repo again."
+    exit 0 ;;
 esac
 
 # --- Session start ---

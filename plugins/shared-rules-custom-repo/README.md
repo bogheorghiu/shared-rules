@@ -58,6 +58,8 @@ data is sent anywhere. Each network step is limited to 15 seconds.
   your choice of both or only yours, and a lock.
 - Only if you choose "only yours": `~/.claude/shared-rules-backups/<date-time>/` and the
   marker `~/.claude/rules/.shared-rules-replaced`.
+- Only if you uninstall with the backup choice: your changed and added files go to
+  `~/.claude/shared-rules-backups/<date-time>/` or a folder you name.
 - If you set `CLAUDE_CONFIG_DIR`, Claude Code reads your personal rules from
   `$CLAUDE_CONFIG_DIR/rules/`, so every `~/.claude/` path above is under
   `$CLAUDE_CONFIG_DIR/` instead. A folder an earlier version left in `~/.claude/rules/`
@@ -76,6 +78,13 @@ both-or-only-yours question comes back in every cloud session.
   credentials that can read it without a prompt.
 - **A pending update keeps showing:** it shows until you approve it. Approving pins the
   exact version shown, so a push made after the notice is never included.
+- **Uninstalling.** Claude Code runs nothing when a plugin is uninstalled, so the copy of
+  your repo's rules would stay and keep loading. First type
+  `/shared-rules-custom-repo:uninstall` (Claude never starts it on its own): it deletes
+  the files that match your repo and asks what to do with any you changed or added there
+  (leave them, back them up, or delete them). Then run
+  `/plugin uninstall shared-rules-custom-repo@claude-rules`. If you had replaced the
+  bundled set, shared-rules offers to switch it back on in the next session.
 
 ## Support
 
