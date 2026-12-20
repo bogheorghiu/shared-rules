@@ -58,6 +58,10 @@ data is sent anywhere. Each network step is limited to 15 seconds.
   your choice of both or only yours, and a lock.
 - Only if you choose "only yours": `~/.claude/shared-rules-backups/<date-time>/` and the
   marker `~/.claude/rules/.shared-rules-replaced`.
+- If you set `CLAUDE_CONFIG_DIR`, Claude Code reads your personal rules from
+  `$CLAUDE_CONFIG_DIR/rules/`, so every `~/.claude/` path above is under
+  `$CLAUDE_CONFIG_DIR/` instead. A folder an earlier version left in `~/.claude/rules/`
+  is moved there, your edits with it.
 
 **Where it works:** Claude Code. Plugins don't run in claude.ai chat.
 
