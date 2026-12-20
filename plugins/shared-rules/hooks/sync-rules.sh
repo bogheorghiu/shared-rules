@@ -152,7 +152,7 @@ uninstall)   # uninstall [remove [leave|backup|delete] [backup-folder]]: before 
             echo "Ask the user what to do with those; do not choose for them:"
             echo "1. Leave them where they are: they keep loading in every session, as the user's own rules. Run:"
             echo "    $(cmd_prefix) uninstall remove leave"
-            echo "2. Move them to a backup folder, where they no longer load (default $HOME/.claude/shared-rules-backups/<date-time>, or one they name). Run:"
+            echo "2. Move them to a backup folder, where they no longer load (default $CONFIG_HOME/shared-rules-backups/<date-time>, or one they name). Run:"
             echo "    $(cmd_prefix) uninstall remove backup [backup-folder]"
             echo "3. Delete them too. Run:"
             echo "    $(cmd_prefix) uninstall remove delete"
