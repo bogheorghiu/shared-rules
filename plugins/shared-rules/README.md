@@ -17,7 +17,12 @@ At the start of each session, a hook runs that does three things:
 
 1. **First install.** It copies the rules bundled with this version into
    `~/.claude/rules/shared-rules/`. Claude Code loads that folder natively from the next
-   session on, so for this first session the hook also prints the rules into context.
+   session on. In this first session, some Claude Code versions read the folder after the
+   hook made it and some before, so the hook prints no rule text: it lists the files and
+   tells Claude to read only the rules whose text is not already in its context. That
+   way no rule loads twice. Tested on Claude Code 2.1.346 and 2.1.353. On 2.1.300, when
+   the rules were already loaded, Claude sometimes ran a shell command to compare or list
+   the installed files; no rule loaded twice there either.
 2. **Same version, nothing to do.** It prints nothing. Claude Code has already loaded
    the folder.
 3. **A new plugin version.**
@@ -50,8 +55,8 @@ a skill would not do the same job. If plugins could carry rules directly, this p
 need no hook at all.
 
 The hook is registered six times because Claude Code passes each hook at most 10,000
-characters of output, and the first session prints the whole rule set, before the folder
-loads natively. Each of the six prints one slice. In later sessions all six print nothing.
+characters of output, and a `/compact` of the first session prints the whole rule set.
+Each of the six prints one slice. In later sessions all six print nothing.
 
 ## Install
 
@@ -90,6 +95,10 @@ tools `find`, `awk`, `sed`, `cp`, `mv` and `sha256sum` or `shasum`.
   update.
 - The plugin's data folder (`~/.claude/plugins/data/...`): the session's rendered output,
   your choices, and a lock. Session files are deleted after two days.
+- If you set `CLAUDE_CONFIG_DIR`, Claude Code reads your personal rules from
+  `$CLAUDE_CONFIG_DIR/rules/`, so every `~/.claude/` path above is under
+  `$CLAUDE_CONFIG_DIR/` instead. A folder an earlier version left in `~/.claude/rules/`
+  is moved there, your edits with it.
 
 **It deletes:** only files it installed itself and you haven't changed. It deletes
 nothing of yours: your edits and additions are moved, never removed.
@@ -97,8 +106,8 @@ nothing of yours: your edits and additions are moved, never removed.
 **It never:** changes settings, sends data anywhere, or runs code from outside the
 plugin.
 
-**Context cost:** about 16 KB on the first session and in fresh containers, then
-nothing. A `/compact` of the first session prints its rules again, because they never
+**Context cost:** on the first session and in fresh containers, a short notice, plus
+about 16 KB when Claude reads the rule files it doesn't have yet. Then nothing. A `/compact` of the first session prints its rules again, because they never
 loaded natively in that session.
 
 **Where it works:** Claude Code, CLI and IDE. Cloud sessions get the rules each time,
@@ -107,8 +116,8 @@ so it has no effect there.
 
 ## Troubleshooting
 
-- **No rules in a new session after installing.** The first session gets them from the
-  hook's output. Check that `~/.claude/rules/shared-rules/` exists. Run `/memory`; the
+- **No rules in a new session after installing.** In the first session Claude reads
+  them from the folder, as the hook's notice asks. Check that `~/.claude/rules/shared-rules/` exists. Run `/memory`; the
   rule files should be listed.
 - **An update was installed but Claude said nothing.** Send any message; the question
   comes with the reply. Claude Code never speaks before your first message.
