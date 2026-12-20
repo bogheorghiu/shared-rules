@@ -126,6 +126,54 @@ choose)  # choose here|elsewhere [backup-folder]: first install found a folder o
     *) unlock; echo "usage: choose here|elsewhere [backup-folder]" >&2; exit 1 ;;
     esac
     exit 0 ;;
+uninstall)   # uninstall [remove [leave|backup|delete] [backup-folder]]: before the plugin is uninstalled
+    # Claude Code runs nothing when a plugin is uninstalled, and the rules folder is outside
+    # the plugin's data folder that uninstalling deletes, so the user runs this first. Files
+    # the plugin wrote (or any release shipped) go; files the user changed or added are theirs.
+    t=$(target)
+    [ -f "$t/$MANIFEST" ] || { echo "[$NAME] No rules folder made by this plugin at $t; nothing to remove."; exit 0; }
+    mine=$(changes "$t" | awk '$1 == "edited" || $1 == "added" {sub(/^[a-z]+ /, ""); print}')
+    is_mine() { [ -n "$mine" ] && printf '%s\n' "$mine" | grep -qxF "$1"; }
+    if [ "${2:-}" != remove ]; then
+        echo "[$NAME] Removing the plugin's rules from $t."
+        echo "These files are the plugin's own, unchanged; they will be deleted:"
+        files_in "$t" | while IFS= read -r f; do is_mine "$f" || echo "    $f"; done
+        if [ -z "$mine" ]; then
+            echo "The user changed or added nothing there. To remove them, run:"
+            echo "    $(cmd_prefix) uninstall remove"
+        else
+            echo "These the user changed or added:"
+            printf '%s\n' "$mine" | sed 's/^/    /'
+            echo "Ask the user what to do with those; do not choose for them:"
+            echo "1. Leave them where they are: they keep loading in every session, as the user's own rules. Run:"
+            echo "    $(cmd_prefix) uninstall remove leave"
+            echo "2. Move them to a backup folder, where they no longer load (default $HOME/.claude/shared-rules-backups/<date-time>, or one they name). Run:"
+            echo "    $(cmd_prefix) uninstall remove backup [backup-folder]"
+            echo "3. Delete them too. Run:"
+            echo "    $(cmd_prefix) uninstall remove delete"
+        fi
+        exit 0
+    fi
+    how="${3:-}"
+    if [ -n "$mine" ]; then
+        case "$how" in leave|backup|delete) ;; *) echo "[$NAME] The user changed or added files in $t; say what to do with them: uninstall remove leave|backup|delete" >&2; exit 1 ;; esac
+    fi
+    lock || { echo "[$NAME] A session start is updating the rules; try again in a minute." >&2; exit 1; }
+    b="${4:-$(new_backup)}"
+    while IFS= read -r f; do
+        if ! is_mine "$f"; then rm -f "${t:?}/${f:?}" || { unlock; echo "[$NAME] Could not delete $t/$f." >&2; exit 1; }
+        elif [ "$how" = backup ]; then mkdir -p "$b/$(dirname "$f")" && mv "$t/$f" "$b/$f" || { unlock; echo "[$NAME] Could not move $t/$f to $b." >&2; exit 1; }
+        elif [ "$how" = delete ]; then rm -f "${t:?}/${f:?}"
+        fi
+    done < <(files_in "$t")
+    rm -f "${t:?}/$MANIFEST" "${DATA:?}/target"
+    find "$t" -depth -type d -empty -delete 2>/dev/null
+    unlock
+    [ "$how" = backup ] && [ -n "$mine" ] && echo "[$NAME] The user's changed and added files are in $b."
+    if [ -e "$t" ]; then echo "[$NAME] Removed the plugin's own rules. The user's files stay in $t and keep loading as their own."
+    else echo "[$NAME] Removed $t."; fi
+    echo "[$NAME] Now uninstall the plugin: /plugin uninstall shared-rules@claude-rules (or, in a shell, claude plugin uninstall shared-rules@claude-rules). If it stays installed, the next session installs the rules again."
+    exit 0 ;;
 restore)   # switch the bundled set back on after shared-rules-custom-repo replaced it
     rm -f "${REPLACED:?}"
     echo "[$NAME] The bundled rules are switched back on; they install at the next session start."

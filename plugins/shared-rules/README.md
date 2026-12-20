@@ -116,8 +116,11 @@ so it has no effect there.
   until the next version.
 - **Start over.** Delete `~/.claude/rules/shared-rules/`. The next session installs
   fresh.
-- **Uninstalling.** Uninstalling leaves your rules folder in place, since it's yours.
-  Delete it by hand if you no longer want the rules.
+- **Uninstalling.** Claude Code runs nothing when a plugin is uninstalled, so the rules
+  folder would stay and keep loading. First ask Claude to remove the rules
+  (`/shared-rules:uninstall`): it deletes the files you never changed and asks what to
+  do with the ones you edited or added (leave them, back them up, or delete them). Then
+  run `/plugin uninstall shared-rules@claude-rules`.
 
 ## If the add-on switched these rules off
 
