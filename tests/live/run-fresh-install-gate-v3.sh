@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Live gate for shared-rules PR 52 (fresh-install notice), as pre-registered in
 # tests/live/PREREG-fresh-install-notice.md at commit PIN below.
-# Version 3 (prereg Deviation 2): for each CLI version in CLI_VERSIONS, installed from npm
-# into its own folder (never over the machine's own claude, auto-update off): the setup
+# Version 3 (prereg Deviation 2): for each CLI version in CLI_VERSIONS, the official binary
+# downloaded into its own folder and checked against its manifest's SHA-256 (never over the
+# machine's own claude, installer not run, auto-update off): the setup
 # probe, Arms E (if the probe is valid) and L, the Arm N probe and Arm N, 3 runs per arm,
 # claude-opus-5-5, fresh HOME per run; Arm E uses CLAUDE_CONFIG_DIR=$HOME/cfg,
 # Arms L and N CLAUDE_CONFIG_DIR=$HOME/.claude,
@@ -17,14 +18,16 @@
 #         REPO_DIR=/path/to/checkout bash run-fresh-install-gate-v3.sh   # must be at PIN
 set -euo pipefail
 
-PIN=31d0929ef822ee04f0093112f1c3e5d29a0cb454
+PIN=31d0929ef822ee04f0093112f1c3e5d29a0cb454   # plugin code under test (prereg Deviation 2, Pin)
+PREREG=353e63cf81b40a87d8d12fcb134aa19ccd2aafe3
+REL=https://downloads.claude.ai/claude-code-releases
 CLI_VERSIONS="${CLI_VERSIONS:-2.1.300 2.1.346 2.1.353}"
 MODEL=claude-opus-5-5
 
 if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
   echo "Export ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN) first." >&2; exit 1
 fi
-for c in git python3 npm; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done
+for c in git python3 curl sha256sum; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done
 
 OUT="$PWD/fresh-install-gate-v3-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
@@ -35,14 +38,19 @@ if [ -z "${REPO_DIR:-}" ]; then
 fi
 HEAD_SHA=$(git -C "$REPO_DIR" rev-parse HEAD)
 [ "$HEAD_SHA" = "$PIN" ] || { echo "checkout is at $HEAD_SHA, expected $PIN" >&2; exit 1; }
-{ echo "pin=$PIN"; echo "cli_versions=$CLI_VERSIONS"; echo "npm=$(npm --version)"; echo "host=$(uname -a)"; echo "started=$(date -u +%FT%TZ)";
+{ echo "pin=$PIN"; echo "prereg=$PREREG"; echo "cli_versions=$CLI_VERSIONS"; echo "host=$(uname -a)"; echo "started=$(date -u +%FT%TZ)";
   echo "auth_var=$([ -n "${ANTHROPIC_API_KEY:-}" ] && echo ANTHROPIC_API_KEY || echo CLAUDE_CODE_OAUTH_TOKEN)"; } > "$OUT/meta.txt"
 
 export DISABLE_AUTOUPDATER=1
 for V in $CLI_VERSIONS; do
   CLI="$OUT/cli/$V"
-  npm install -s --no-fund --no-audit --prefix "$CLI" "@anthropic-ai/claude-code@$V" > "$OUT/npm-$V.log" 2>&1 || { echo "npm install of $V failed (see npm-$V.log)"; continue; }
-  BIN="$CLI/node_modules/.bin"
+  BIN="$CLI/bin"; mkdir -p "$BIN"
+  curl -fsSL "$REL/$V/manifest.json" -o "$CLI/manifest.json" || { echo "no manifest for $V"; continue; }
+  WANT=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["platforms"]["linux-x64"]["checksum"])' "$CLI/manifest.json")
+  curl -fsSL "$REL/$V/linux-x64/claude" -o "$BIN/claude" || { echo "download of $V failed"; continue; }
+  GOT=$(sha256sum "$BIN/claude" | cut -d' ' -f1)
+  [ "$GOT" = "$WANT" ] || { echo "checksum mismatch for $V: $GOT != $WANT"; continue; }
+  chmod +x "$BIN/claude"; echo "$V sha256=$GOT" >> "$OUT/meta.txt"
   echo "== CLI $V: $("$BIN/claude" --version 2>&1)"
   PATH="$BIN:$PATH" CLI_VER="$V" REPO_DIR="$REPO_DIR" OUT="$OUT/v$V" MODEL="$MODEL" python3 -I -u - <<'PY'
 import json, os, re, secrets, shutil, subprocess, glob, concurrent.futures as cf
@@ -218,7 +226,7 @@ json.dump({"cli_version": CLI_VER, "probe_valid": e_ok, "n_mode": N_MODE, "n_pro
           open(os.path.join(OUT, "provisional-summary.json"), "w"), indent=1)
 PY
 done 2>&1 | tee "$OUT/console.log"
-rm -rf "$OUT/cli"   # the npm installs: large, and reproducible from CLI_VERSIONS
+rm -rf "$OUT/cli"   # the binaries: large, and reproducible from CLI_VERSIONS and the checksums in meta.txt
 
 echo "finished=$(date -u +%FT%TZ)" >> "$OUT/meta.txt"
 rm -rf "$OUT/checkout"
