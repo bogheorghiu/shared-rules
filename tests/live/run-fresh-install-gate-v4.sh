@@ -29,7 +29,7 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; the
 fi
 for c in git python3 curl sha256sum; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done
 
-OUT="$(mktemp -d /tmp/gate-XXXXXX)/fresh-install-gate-v4-$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="$(mktemp -d /var/tmp/gate-XXXXXX)/fresh-install-gate-v4-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 if [ -z "${REPO_DIR:-}" ]; then
   REPO_DIR="$OUT/checkout"
@@ -236,7 +236,7 @@ if all(p["seen"] == p["of"] and p["of"] for p in nps): N_MODE = "native"
 elif all(p["seen"] == 0 for p in nps): N_MODE = "not native"
 print(f"Arm N: {N_MODE or 'UNTESTABLE (N probes disagree or partial); Arm N not run'}", flush=True)
 arms = "L" + ("N" if N_MODE else "")
-with cf.ThreadPoolExecutor(3) as ex:
+with cf.ThreadPoolExecutor(1) as ex:
     res = [x for f in [ex.submit(job, a, i) for a in arms for i in (1, 2, 3)] for x in f.result()]
 json.dump({"cli_version": CLI_VER, "n_mode": N_MODE, "n_probes": nps, "runs": {rid: s for rid, s in res}},
           open(os.path.join(OUT, "provisional-summary.json"), "w"), indent=1)

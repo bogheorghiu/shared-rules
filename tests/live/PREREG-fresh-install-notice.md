@@ -231,3 +231,12 @@ batch is judged on its own; no earlier batch is rescored.
 
 **Scoring.** A session that did not write the change scores from the raw archives; the
 owner adjudicates.
+
+**Execution note to Deviation 4 (recorded before any scored result).** The first v4
+attempt (runner at `6e981eb`) was stopped on 2.1.300 by the VM session's own memory guard,
+with 117 MiB left, while the three Arm L runs went in parallel in memory-backed `/tmp`.
+Only the two Arm N probes finished (both 0/8, "not native"); no Arm L or N run produced a
+result, so the attempt has no scored data and is recorded as aborted. The rerun puts the
+output folder in `/var/tmp` (on disk on the VM; the settings-above void still checks every
+parent) and runs one model session at a time instead of three. Arms, run counts, model,
+pass criteria and ship rule are unchanged.
