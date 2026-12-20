@@ -60,3 +60,16 @@ adjudicates:** the owner.
 - Interactive sessions: these are `claude -p` runs, where nobody answers mid-turn. Arm R
   stands in for the user's answer.
 - The `shared-rules-custom-repo` add-on.
+
+## Deviation 1, 2026-12-20: Haiku 5.5 added beside Opus 5.5 (recorded before any new data)
+
+The first batch (Opus 5.5 only) was void in every run, reason "skill text not in
+transcript". It scores nothing. The owner chose (decision card, 2026-12-20 12:28 UTC) to
+add Haiku beside Opus, so the change is shown to work on the smallest current model too.
+
+- Every arm (C, A, R) runs on `claude-opus-5-5` and on `claude-haiku-5-5`, n=3 each, so
+  18 scored runs. Each run's model is read back from its transcript's `model` field.
+- Ship rule: **PR 54 merges iff CI is green and C, A and R each have 3 of 3 passing runs
+  on both models.** A model with fewer is a null for the whole PR.
+- The void rule for "the skill did not load" gets fixed after the first batch's archive
+  is read. That fix will be recorded as Deviation 2 before any new run.
