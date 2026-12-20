@@ -18,3 +18,14 @@ review and can ship to users before it is ready.
   changing a rule" in `README.md`).
 - A session never pushes to `main` or opens a PR against it unless the owner asks in
   their own message.
+
+## Two plugins share one rules folder
+
+**Why.** `shared-rules` and the `shared-rules-custom-repo` add-on both write into the
+user's rules folder, so a gap in one is usually a gap in the other. The uninstall command
+first shipped for one plugin only (PR 54), with the gap noted in the PR body but never
+raised.
+
+- When one plugin gets a new command, skill or hook, check whether the other needs it
+  too, and list both hooks' existing commands (`grep -n '^[a-z]*)' plugins/*/hooks/*.sh`)
+  before adding one. If the other plugin is left out, ask the owner before merge.
