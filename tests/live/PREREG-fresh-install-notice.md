@@ -165,3 +165,20 @@ is merged in. Arms L and N do not depend on it.
 
 **Scoring.** A session that did not write the change scores from the raw archive; the
 owner adjudicates.
+
+## Deviation 3, 2026-12-20: run outside any folder with Claude settings (recorded before any new data)
+
+**What happened.** The first Deviation 2 batch (archive
+`fresh-install-gate-v3-20261220T134010Z`, scored by a separate session) ran its working
+folders under the VM user's home. Claude Code also loads rules from the `.claude` folders
+of a working folder's parents, so every run also saw the VM's own installed copy of the
+rules. No run had a clean first install. That batch stays on record, including its
+2.1.300 result (E 0/3, L 3/3, N 1/3). On the owner's decision card (14:07 UTC) it is
+rerun with this fix.
+
+**Fix.** The output folder, and every run's HOME and working folder, sit under a fresh
+folder in `/tmp`. Before each run, the runner checks every parent of the working folder up
+to `/`. If any of them, other than the run's own HOME, holds a `.claude` folder or a
+`CLAUDE.md`, the run is void and nothing is sent to the model. Everything else in
+Deviation 2 is unchanged: versions, arms, pass criteria and ship rule. The new batch is
+judged on its own.
