@@ -1,6 +1,7 @@
 #!/bin/bash
 # SessionStart hook of the shared-rules plugin. Keeps a copy of the rules bundled with
-# this plugin version in ~/.claude/rules/shared-rules/, where Claude Code loads them
+# this plugin version in ~/.claude/rules/shared-rules/ ($CLAUDE_CONFIG_DIR/rules/shared-rules/
+# when that is set), where Claude Code loads them
 # natively and the user can edit them. A new plugin version replaces that copy only
 # if the user hasn't changed it; otherwise Claude asks first. Local files only: no
 # network. Must never block or fail a session: every failure falls through to exit 0.
@@ -11,7 +12,11 @@ SELF="$ROOT/hooks/$(basename "$0")"
 BUNDLED="$ROOT/rules"
 HISTORY="$ROOT/rules-history.txt"   # "<sha256>  <path>" of every rule file any release shipped
 DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.cache/$NAME}"
-RULES_HOME="$HOME/.claude/rules"
+# Claude Code reads personal rules from $CLAUDE_CONFIG_DIR/rules/ when that is set, else
+# ~/.claude/rules/. Versions before this one always used ~/.claude/rules/ (LEGACY_RULES_HOME).
+CONFIG_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; CONFIG_HOME="${CONFIG_HOME%/}"
+RULES_HOME="$CONFIG_HOME/rules"
+LEGACY_RULES_HOME="$HOME/.claude/rules"
 DEFAULT_TARGET="$RULES_HOME/shared-rules"
 ALTERNATE_TARGET="$RULES_HOME/shared-rules-plugin"
 MANIFEST=.shared-rules.manifest      # not .md, so Claude Code never loads it as a rule
@@ -75,7 +80,7 @@ sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasu
 # Files and symlinks, never directories: a symlink is moved or replaced, never written through.
 files_in() { [ -d "$1" ] && (cd "$1" && find . ! -type d ! -name "$MANIFEST" | sed 's#^\./##' | LC_ALL=C sort); }
 cmd_prefix() { printf 'CLAUDE_PLUGIN_DATA=%q bash %q' "${CLAUDE_PLUGIN_DATA:-}" "$SELF"; }
-new_backup() { printf '%s\n' "$HOME/.claude/shared-rules-backups/$(date +%Y%m%d-%H%M%S)"; }
+new_backup() { printf '%s\n' "$CONFIG_HOME/shared-rules-backups/$(date +%Y%m%d-%H%M%S)"; }
 remember() { [ -n "${sid:-}" ] && [ $# -gt 0 ] && printf '%s\n' "$@" > "$DATA/printed-$sid"; }
 # One fetch, install or decision at a time. A lock older than 2 minutes was left by a
 # killed run, so it never blocks the user's decision for long.
@@ -133,7 +138,28 @@ restore)   # switch the bundled set back on after shared-rules-custom-repo repla
 esac
 
 # --- Session start: decide what this session needs printed ---
+# With CLAUDE_CONFIG_DIR set, a folder an earlier version put in ~/.claude/rules/ is not
+# where Claude Code looks. Move it (the user's edits with it) instead of installing a
+# second copy beside it. Its manifest is touched, so the render below prints it for this
+# session: the native load ran before it arrived.
+migrate_legacy() {
+    [ "$RULES_HOME" = "$LEGACY_RULES_HOME" ] && return 0
+    local d r moved=()
+    for d in shared-rules shared-rules-plugin; do
+        [ -f "$LEGACY_RULES_HOME/$d/$MANIFEST" ] && [ ! -e "$RULES_HOME/$d" ] || continue
+        mkdir -p "$RULES_HOME" && mv "$LEGACY_RULES_HOME/$d" "$RULES_HOME/$d" && touch "$RULES_HOME/$d/$MANIFEST" && moved+=("$d")
+    done
+    if [ -e "$LEGACY_RULES_HOME/.shared-rules-replaced" ] && [ ! -e "$REPLACED" ]; then
+        mkdir -p "$RULES_HOME" && mv "$LEGACY_RULES_HOME/.shared-rules-replaced" "$REPLACED"
+    fi
+    r=$(cat "$DATA/target" 2>/dev/null)
+    case "$r" in "$LEGACY_RULES_HOME"/*) printf '%s\n' "$RULES_HOME/${r#"$LEGACY_RULES_HOME"/}" > "$DATA/target" ;; esac
+    [ ${#moved[@]} -gt 0 ] && echo "[$NAME] CLAUDE_CONFIG_DIR is set, so Claude Code loads personal rules from $RULES_HOME, not $LEGACY_RULES_HOME. Moved this plugin's rules folder there: ${moved[*]}."
+    return 0
+}
+
 render() {
+    migrate_legacy
     if [ -e "$REPLACED" ]; then   # the user replaced these rules with their own set
         # The add-on that set the marker keeps a data folder beside ours; without it the
         # marker is orphaned and would silence this plugin with no way back in sight.
@@ -165,7 +191,7 @@ render() {
         echo "=== shared-rules: install location needs the user's decision ==="
         echo "The shared-rules plugin installs its rules into $t, but a folder of that name already exists and was not made by this plugin. Nothing was changed."
         echo "Tell the user before other work and let them choose:"
-        echo "1. Use $t anyway: what is in it now moves to a backup folder (default ~/.claude/shared-rules-backups/<date-time>, or one they name), then the plugin installs there. Run:"
+        echo "1. Use $t anyway: what is in it now moves to a backup folder (default $CONFIG_HOME/shared-rules-backups/<date-time>, or one they name), then the plugin installs there. Run:"
         echo "    $(cmd_prefix) choose here [backup-folder]"
         echo "2. Install into $ALTERNATE_TARGET instead, leaving $t alone. Run:"
         echo "    $(cmd_prefix) choose elsewhere"
@@ -199,7 +225,7 @@ render() {
             echo "The shared-rules plugin was updated from version $old to $VERSION, and the new version changes its rules. The rules folder $t has changes of the user's own, so nothing was replaced:"
             printf '%s\n' "$ch" | sed 's/^/    /'
             echo "Tell the user before other work and let them choose; do not choose for them."
-            echo "1. Back up and update: their edited and added files move to a backup folder (default ~/.claude/shared-rules-backups/<date-time>, or one they name), then version $VERSION's rules are installed exactly. Run:"
+            echo "1. Back up and update: their edited and added files move to a backup folder (default $CONFIG_HOME/shared-rules-backups/<date-time>, or one they name), then version $VERSION's rules are installed exactly. Run:"
             echo "    $(cmd_prefix) apply $VERSION [backup-folder]"
             echo "2. Keep theirs: this declines version $VERSION's rule changes entirely. The rules folder stays exactly as it is, and none of the version's rule additions, edits or removals apply. The rest of the plugin update still applies. They are asked again at the next version. Run:"
             echo "    $(cmd_prefix) keep $VERSION"

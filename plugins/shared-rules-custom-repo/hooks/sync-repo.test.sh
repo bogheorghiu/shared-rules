@@ -193,6 +193,19 @@ M="$TMP_DIR/m"; mkdir -p "$M/.claude/rules/shared-rules"; printf 'x\n' > "$M/.cl
 cmd "$M" "file://$SRC4" combine replace "$M/bk" >/dev/null 2>&1
 check "replace: a shared-rules folder the plugin didn't make is left alone" "$([ -f "$M/.claude/rules/shared-rules/theirs.md" ] && echo 1 || echo 0)"
 
+# --- CLAUDE_CONFIG_DIR: Claude Code then reads personal rules from $CLAUDE_CONFIG_DIR/rules ---
+startc() { # HOME URL CONFIG_DIR
+    printf '{"session_id":"s%s"}' "$RANDOM$RANDOM" | env -i HOME="$1" PATH="$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+        CLAUDE_PLUGIN_DATA="$1/data" CLAUDE_PLUGIN_OPTION_RULES_REPO="$2" CLAUDE_PLUGIN_OPTION_UPDATE_MODE=auto CLAUDE_CONFIG_DIR="$3" \
+        bash "$HOOK" part 1 1; }
+CC="$TMP_DIR/cc"; mkdir -p "$CC"
+startc "$CC" "file://$SRC4" "$CC/cfg" >/dev/null
+check "config dir, first clone: mirrors into \$CLAUDE_CONFIG_DIR/rules, nothing under ~/.claude/rules" "$([ -f "$CC/cfg/rules/shared-rules-custom-repo/.custom-repo.manifest" ] && [ ! -e "$CC/.claude/rules" ] && echo 1 || echo 0)"
+CD="$TMP_DIR/cd"; mkdir -p "$CD"; start "$CD" "file://$SRC4" >/dev/null; cmd "$CD" "file://$SRC4" combine replace "$CD/bk" >/dev/null
+o=$(startc "$CD" "file://$SRC4" "$CD/cfg")
+check "config dir, mirror from an earlier version in ~/.claude: moved, with the replaced marker" "$([ -f "$CD/cfg/rules/shared-rules-custom-repo/.custom-repo.manifest" ] && [ ! -e "$(T "$CD")" ] && [ -e "$CD/cfg/rules/.shared-rules-replaced" ] && [ ! -e "$CD/.claude/rules/.shared-rules-replaced" ] && echo 1 || echo 0)"
+check "config dir, moved mirror: says so and prints its rules for this session" "$([ "$(has "$o" 'Moved this add-on')" = 1 ] && [ "$(has "$o" '=== rule:')" = 1 ] && echo 1 || echo 0)"
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
