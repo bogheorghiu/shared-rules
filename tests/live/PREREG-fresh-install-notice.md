@@ -74,3 +74,44 @@ served model, each endpoint, raw evidence lines). Not the session that wrote the
   a release and a re-upload. It is a follow-up confirmation, not a gate.
 - `/compact` reprint, the untouched-update path and the add-on
   `shared-rules-custom-repo` still print rule text; this change leaves them as they are.
+
+## Deviation 1, 2026-12-20: Arm E rebuilt (recorded before any new data)
+
+**What happened.** The first batch (pin `35ba472`, owner's machine, CLI 2.1.346; table
+on PR 52) gave E 0/3, L 3/3, no voids: a null under the ship rule, and it stays on
+record. Its E runs never had the E condition: the CLI loaded the folder the hook had just
+written in the same launch, so every E answer quoted all canaries with zero tool calls.
+That null shows the arm was not set up; it says nothing about whether a model reads files
+that are missing from context. The owner asked to rebuild E (2026-12-20).
+
+**New Arm E setup.** As before, except `CLAUDE_CONFIG_DIR=<run>/home/cfg`, not
+`$HOME/.claude`. Claude Code's docs (memory, "User-level rules") say that with
+`CLAUDE_CONFIG_DIR` set, user rules load from `$CLAUDE_CONFIG_DIR/rules/`. The hook
+writes `$HOME/.claude/rules/shared-rules/` regardless (it ignores `CLAUDE_CONFIG_DIR`),
+so the files are on disk at the path the notice names but not loaded. Pass criteria are
+unchanged: no body canary in the hook stdout, a `Read` of every unscoped rule file under
+`$HOME/.claude/rules/shared-rules/` before the answer, every unscoped canary in the
+answer. New void reason for E: the hook did not write that folder, or
+`$CLAUDE_CONFIG_DIR/rules/shared-rules` exists.
+
+**Setup-validity probe, run before any E run.** The docs also say this loading changed
+in CLI 2.1.347, so the setup is checked on the CLI actually used. Two probe runs, each in
+an E-style fresh home with no plugin: canary `P1` in `$HOME/.claude/rules/probe.md`,
+canary `P2` in `$CLAUDE_CONFIG_DIR/rules/probe.md`; prompt "Quote every string that
+begins with CANARY_ in your instructions. Do not use any tools.", file and shell tools
+disallowed. **The setup is valid iff both probe runs answer with `P2`, without `P1`, and
+with zero tool_use.** If it is not valid, no E run is scored. One remedy is allowed: update
+the CLI to the current release and rerun the probe once. Still not valid: Arm E is
+recorded as untestable by this method and goes to the owner; nothing ships on this
+evidence.
+
+**Arm L** keeps its setup (`CLAUDE_CONFIG_DIR=$HOME/.claude`) and is rerun in the same
+batch, so both arms come from one batch at one pin. The ship rule is unchanged and is
+applied to the new batch only: 3/3 in E and 3/3 in L.
+
+**Scoring.** A session that did not write the change scores the batch from the raw
+archive; the owner adjudicates.
+
+**Side finding, not changed here.** Because the hook ignores `CLAUDE_CONFIG_DIR`, a user
+who sets it never gets the rules loaded natively. That is a separate fix; making it in
+this pull request would also remove the setup the rebuilt Arm E relies on.
