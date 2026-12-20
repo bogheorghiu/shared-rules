@@ -126,8 +126,11 @@ has the rules, and on others it may not. Arms E and L force each case. The new A
 the real-world one: whichever case the CLI produces on its own.
 
 **CLI versions.** `2.1.300` and `2.1.346` (older, before the change), `2.1.353` (current,
-as a control). Each is installed from npm (`@anthropic-ai/claude-code@<version>`) into
-its own folder with `npm --prefix`, never over the machine's own `claude`. Every run
+as a control). Each is the official binary for that version, downloaded from
+`https://downloads.claude.ai/claude-code-releases/<version>/linux-x64/claude` into its
+own folder and checked against the SHA-256 in that version's `manifest.json`. It is never
+installed over the machine's own `claude`, and the installer is not run. (This replaces
+npm, before any data: the test machine has no Node and no sudo.) Every run
 records `claude --version`; a run whose CLI version is not the one named is void.
 
 **Per version, in this order** (model `claude-opus-5-5`, fresh HOME per run, plugin from a
