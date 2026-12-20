@@ -182,3 +182,9 @@ to `/`. If any of them, other than the run's own HOME, holds a `.claude` folder 
 `CLAUDE.md`, the run is void and nothing is sent to the model. Everything else in
 Deviation 2 is unchanged: versions, arms, pass criteria and ship rule. The new batch is
 judged on its own.
+
+**Execution note (decided before the rerun's first run, recorded before scoring).** On the
+VM `/tmp` is held in memory, so the runner was started once per version (`CLI_VERSIONS`
+set to one version each time, 2.1.300, then 2.1.346, then 2.1.353), and only one CLI
+binary sat in `/tmp` at a time. The batch is the three archives together. Arms, run
+counts, model, checks and ship rule are unchanged.
