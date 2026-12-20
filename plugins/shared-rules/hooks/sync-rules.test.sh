@@ -289,7 +289,7 @@ C1="$TMP_DIR/c1"; mkdir -p "$C1"
 o=$(runc "$V1" "$C1" "$C1/cfg" part 1 1)
 check "config dir, first install: installs into \$CLAUDE_CONFIG_DIR/rules/shared-rules" "$(same_tree "$C1/cfg/rules/shared-rules" "$V1/rules")"
 check "config dir, first install: nothing under ~/.claude/rules" "$([ ! -e "$C1/.claude/rules" ] && echo 1 || echo 0)"
-check "config dir, first install: prints the rules for this session" "$(has "$o" KEEP_V1)"
+check "config dir, first install: names the files under \$CLAUDE_CONFIG_DIR, prints no rule text" "$([ "$(has "$o" "$C1/cfg/rules/shared-rules/keep.md")" = 1 ] && [ "$(has "$o" KEEP_V1)" = 0 ] && echo 1 || echo 0)"
 check "config dir, next session: prints nothing" "$([ -z "$(runc "$V1" "$C1" "$C1/cfg" part 1 1)" ] && echo 1 || echo 0)"
 C2="$TMP_DIR/c2"; mkdir -p "$C2"; start "$V1" "$C2" >/dev/null
 printf '# Keep\nMY_EDIT\n' > "$(T "$C2")/keep.md"
