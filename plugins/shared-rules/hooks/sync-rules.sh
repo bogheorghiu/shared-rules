@@ -247,7 +247,9 @@ notice_rules() {
         if print_rules "$dir" "$f" | grep -qx '=== path-scoped rules ==='; then scoped+=("$f"); else always+=("$f"); fi
     done
     if [ ${#always[@]} -gt 0 ]; then
-        echo "Before other work, check your context for each file below. Read in full, with the Read tool, every one whose text is not already there; skip the ones that are."
+        # Judge by text, not path: a client can load the same rule from another folder
+        # (an older copy, a symlink), and a path match alone made Claude read it again.
+        echo "Before other work, check your context for the text of each rule file below. A rule can be loaded under a different path than the one listed here, so judge by its text, not its path: skip every rule whose text is already in your context, and Read in full, with the Read tool, only the ones whose text is not. Reading a rule that is already loaded puts it in your context twice."
         for f in "${always[@]}"; do echo "    $dir/$f"; done
     fi
     [ ${#scoped[@]} -gt 0 ] && print_rules "$dir" "${scoped[@]}"

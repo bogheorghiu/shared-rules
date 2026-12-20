@@ -61,7 +61,9 @@ check "first install: exits 0" "$([ $rc -eq 0 ] && echo 1 || echo 0)"
 # loaded it twice: the first install names the files instead (PREREG-fresh-install-notice.md).
 check "first install: names every rule file to read" "$([ "$(has "$o" "$(T "$A")/keep.md")" = 1 ] && [ "$(has "$o" "$(T "$A")/drop.md")" = 1 ] && [ "$(has "$o" "$(T "$A")/change.md")" = 1 ] && echo 1 || echo 0)"
 check "first install: prints no rule text" "$([ "$(has "$o" KEEP_V1)" = 0 ] && [ "$(has "$o" DROP_V1)" = 0 ] && [ "$(has "$o" CHANGE_V1)" = 0 ] && echo 1 || echo 0)"
-check "first install: says to read only what is not already in context" "$([ "$(has "$o" 'Read tool')" = 1 ] && [ "$(has "$o" 'not already there')" = 1 ] && echo 1 || echo 0)"
+check "first install: says to read only what is not already in context" "$([ "$(has "$o" 'Read tool')" = 1 ] && [ "$(has "$o" 'already in your context')" = 1 ] && echo 1 || echo 0)"
+# On CLI 2.1.300 the rules were loaded from another folder and Claude read them again (PR 52, Deviation 4).
+check "first install: says to judge by the rule's text, not its path" "$(has "$o" 'judge by its text, not its path')"
 check "first install: says they load natively from the next session" "$(has "$o" 'from the next session')"
 check "first install: folder holds exactly the bundled rules" "$(same_tree "$(T "$A")" "$V1/rules")"
 check "first install: folder carries the plugin's manifest" "$([ -f "$(T "$A")/.shared-rules.manifest" ] && echo 1 || echo 0)"
