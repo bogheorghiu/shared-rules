@@ -240,3 +240,20 @@ result, so the attempt has no scored data and is recorded as aborted. The rerun 
 output folder in `/var/tmp` (on disk on the VM; the settings-above void still checks every
 parent) and runs one model session at a time instead of three. Arms, run counts, model,
 pass criteria and ship rule are unchanged.
+
+## Result and owner's decision, 2026-12-20 (after the Deviation 4 result; not a deviation)
+
+**Result.** Scored by a separate session from the three Deviation 4 archives
+(`fresh-install-gate-v4-20261220T143925Z`, `...T144437Z`, `...T144918Z`): 2.1.346 and
+2.1.353 passed every run (L 3/3, N 3/3). 2.1.300: N 3/3 ("not native"), L 1/3: in two
+runs Claude ran a shell command that compared or listed the files under
+`rules/shared-rules/`, which Deviation 4 counts as a failure. The v4 runner printed PASS
+for those runs because its check looked for the literal string `rules/shared-rules` and
+missed commands that named the folder another way; the scorer's reading stands. Under the
+Deviation 4 ship rule this is a null on 2.1.300.
+
+**Owner's decision.** On 2026-12-20 (17:37 UTC) the owner accepted the scorer's
+recommendation to skip 2.1.300 and name the tested versions in the README. This is a
+decision taken after seeing the result, recorded as such: the 2.1.300 null stays on
+record, and the README states that the notice was tested on 2.1.346 and 2.1.353 and what
+2.1.300 did. The merge itself is the owner's review of PR 52.
