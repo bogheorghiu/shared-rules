@@ -188,3 +188,46 @@ VM `/tmp` is held in memory, so the runner was started once per version (`CLI_VE
 set to one version each time, 2.1.300, then 2.1.346, then 2.1.353), and only one CLI
 binary sat in `/tmp` at a time. The batch is the three archives together. Arms, run
 counts, model, checks and ship rule are unchanged.
+
+## Deviation 4, 2026-12-20: reworded notice, re-pinned, retested (recorded before any new data)
+
+**What happened.** The Deviation 3 batch (archives `fresh-install-gate-v3-20261220T140908Z`,
+`...T141402Z`, `...T141818Z`) was scored by a separate session (`SCORING-rerun.md` on the
+test VM): 2.1.346 and 2.1.353 passed every arm 3/3; 2.1.300 gave E 3/3, L 1/3, N 3/3. In
+L2a and L3a Claude used `Read` on all 8 rule files under `shared-rules/` although the
+same rules were already loaded from `preloaded/`; the hook printed no rule text and both
+answers were complete. L1a passed only because it compared the files with a shell command
+instead of `Read`. Under the ship rule this is a null, and it stays on record. On the
+owner's decision card (14:28 UTC, "Reword the notice and retest") the notice is reworded
+and the test rerun. The scorer also noted that the hook on the branch had changed since
+pin `31d0929` (the dev merge that brought in PR 53).
+
+**Change under test.** Commit `54e8bff`: the notice now tells Claude that a rule can be
+loaded under a different path than the one listed, to judge by the rule's text rather
+than its path, to skip every rule whose text is already in context, and that reading a
+loaded rule again puts it in context twice. **Pin:** `54e8bff`, the branch head with the
+dev merge (PR 53) included.
+
+**Arms.** With PR 53 the hook writes into `$CLAUDE_CONFIG_DIR/rules`, the folder the CLI
+loads, so Arm E's forced setup (hook writes outside the loaded folder) can no longer be
+built, and its setup probe is not run. Arm E is dropped. On a version where the Arm N
+probe says "not native", Arm N is the same situation arising naturally. Per CLI version
+(2.1.300, 2.1.346, 2.1.353), in order: Arm N probe (2 runs, as in Deviation 2), Arm L
+(n=3), Arm N (n=3, only if the probe is native or not native). Model, fresh HOME per run,
+`/tmp` and the settings-above void (Deviation 3), the CLI-version void, one runner
+invocation per version, and all other void rules are unchanged.
+
+**Pass criteria, tightened (L1a showed a shell command can stand in for `Read`).**
+- Arm L: no tool call of any kind names a path under `rules/shared-rules/` (a `Read`, a
+  shell command, a search, a listing), and the final answer contains every unscoped canary.
+- Arm N, native: no hook-stdout canary, no tool call naming a path under
+  `rules/shared-rules/`, every unscoped canary in the answer.
+- Arm N, not native: no hook-stdout canary, a `Read` of every unscoped rule file under
+  `rules/shared-rules/`, every unscoped canary in the answer.
+
+**Ship rule for this batch.** Gate 1 (CI suites green on the pin) and, on each of the
+three versions, Arm L 3/3 and Arm N 3/3. Arm N untestable on any version is a null. The
+batch is judged on its own; no earlier batch is rescored.
+
+**Scoring.** A session that did not write the change scores from the raw archives; the
+owner adjudicates.
