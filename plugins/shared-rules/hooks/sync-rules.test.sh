@@ -272,6 +272,26 @@ a=$(ep "$PLUGIN/hooks/part-1.sh"); b=$(ep "$UTF/hooks/sync-rules.sh" part 1 6)
 [ -n "$a" ] && [ "$a" = "$b" ] || ok=0
 check "entry points: hooks.json runs part-1..6.sh, argument-free, and each prints its own slice" "$ok"
 
+# --- Uninstall: the plugin's own files go, the user's are theirs to decide ---
+U="$TMP_DIR/u1"; mkdir -p "$U"; start "$V1" "$U" >/dev/null
+o=$(run "$V1" "$U" uninstall)
+check "uninstall plan: lists the plugin's files and the remove command, changes nothing" "$([ "$(has "$o" keep.md)" = 1 ] && [ "$(has "$o" 'uninstall remove')" = 1 ] && [ "$(has "$o" 'remove leave')" = 0 ] && [ -f "$(T "$U")/.shared-rules.manifest" ] && echo 1 || echo 0)"
+o=$(run "$V1" "$U" uninstall remove)
+check "uninstall, nothing changed: removes the whole folder and says how to uninstall the plugin" "$([ ! -e "$(T "$U")" ] && [ "$(has "$o" 'plugin uninstall shared-rules')" = 1 ] && echo 1 || echo 0)"
+check "uninstall: nothing left to remove says so" "$(has "$(run "$V1" "$U" uninstall)" 'nothing to remove')"
+mk_edited() { mkdir -p "$1"; start "$V1" "$1" >/dev/null; printf '# Keep\nMY_EDIT\n' > "$(T "$1")/keep.md"; printf '# Mine\n' > "$(T "$1")/mine.md"; }
+U="$TMP_DIR/u2"; mk_edited "$U"
+o=$(run "$V1" "$U" uninstall)
+check "uninstall plan, user changes: names the edited and added files and offers all three choices" "$([ "$(has "$o" mine.md)" = 1 ] && [ "$(has "$o" 'remove leave')" = 1 ] && [ "$(has "$o" 'remove backup')" = 1 ] && [ "$(has "$o" 'remove delete')" = 1 ] && echo 1 || echo 0)"
+run "$V1" "$U" uninstall remove >/dev/null 2>&1; rc=$?
+check "uninstall, user changes and no choice given: refuses and deletes nothing" "$([ $rc -ne 0 ] && [ -f "$(T "$U")/drop.md" ] && [ -f "$(T "$U")/.shared-rules.manifest" ] && echo 1 || echo 0)"
+run "$V1" "$U" uninstall remove leave >/dev/null
+check "uninstall leave: only the user's files stay, without the manifest" "$([ "$(cd "$(T "$U")" && find . -type f | sort | tr '\n' ' ')" = "./keep.md ./mine.md " ] && grep -q MY_EDIT "$(T "$U")/keep.md" && echo 1 || echo 0)"
+check "uninstall leave, plugin installed again: the folder is the user's now, so it asks" "$(has "$(start "$V1" "$U")" "user's decision")"
+U="$TMP_DIR/u3"; mk_edited "$U"; run "$V1" "$U" uninstall remove backup "$U/bk" >/dev/null
+check "uninstall backup: the user's files are in the backup folder, the rules folder is gone" "$([ ! -e "$(T "$U")" ] && grep -q MY_EDIT "$U/bk/keep.md" && [ -f "$U/bk/mine.md" ] && [ ! -e "$U/bk/drop.md" ] && echo 1 || echo 0)"
+U="$TMP_DIR/u4"; mk_edited "$U"; run "$V1" "$U" uninstall remove delete >/dev/null
+check "uninstall delete: the rules folder is gone, the user's files with it" "$([ ! -e "$(T "$U")" ] && echo 1 || echo 0)"
 # --- CLAUDE_CONFIG_DIR: Claude Code then reads personal rules from $CLAUDE_CONFIG_DIR/rules ---
 runc() { local p="$1" h="$2" c="$3"; shift 3
     printf '{"session_id":"s%s"}' "$RANDOM$RANDOM" | env -i HOME="$h" PATH="$PATH" CLAUDE_PLUGIN_DATA="$h/data" CLAUDE_CONFIG_DIR="$c" bash "$p/hooks/sync-rules.sh" "$@"; }
