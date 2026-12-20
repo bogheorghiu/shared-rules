@@ -282,6 +282,29 @@ a=$(ep "$PLUGIN/hooks/part-1.sh"); b=$(ep "$UTF/hooks/sync-rules.sh" part 1 6)
 [ -n "$a" ] && [ "$a" = "$b" ] || ok=0
 check "entry points: hooks.json runs part-1..6.sh, argument-free, and each prints its own slice" "$ok"
 
+# --- CLAUDE_CONFIG_DIR: Claude Code then reads personal rules from $CLAUDE_CONFIG_DIR/rules ---
+runc() { local p="$1" h="$2" c="$3"; shift 3
+    printf '{"session_id":"s%s"}' "$RANDOM$RANDOM" | env -i HOME="$h" PATH="$PATH" CLAUDE_PLUGIN_DATA="$h/data" CLAUDE_CONFIG_DIR="$c" bash "$p/hooks/sync-rules.sh" "$@"; }
+C1="$TMP_DIR/c1"; mkdir -p "$C1"
+o=$(runc "$V1" "$C1" "$C1/cfg" part 1 1)
+check "config dir, first install: installs into \$CLAUDE_CONFIG_DIR/rules/shared-rules" "$(same_tree "$C1/cfg/rules/shared-rules" "$V1/rules")"
+check "config dir, first install: nothing under ~/.claude/rules" "$([ ! -e "$C1/.claude/rules" ] && echo 1 || echo 0)"
+check "config dir, first install: prints the rules for this session" "$(has "$o" KEEP_V1)"
+check "config dir, next session: prints nothing" "$([ -z "$(runc "$V1" "$C1" "$C1/cfg" part 1 1)" ] && echo 1 || echo 0)"
+C2="$TMP_DIR/c2"; mkdir -p "$C2"; start "$V1" "$C2" >/dev/null
+printf '# Keep\nMY_EDIT\n' > "$(T "$C2")/keep.md"
+o=$(runc "$V1" "$C2" "$C2/cfg" part 1 1)
+check "config dir, folder from an earlier version in ~/.claude: moved, the user's edit with it" "$([ "$(grep -c MY_EDIT "$C2/cfg/rules/shared-rules/keep.md" 2>/dev/null)" = 1 ] && [ ! -e "$(T "$C2")" ] && echo 1 || echo 0)"
+check "config dir, moved folder: says so and prints it for this session" "$([ "$(has "$o" 'Moved this plugin')" = 1 ] && [ "$(has "$o" MY_EDIT)" = 1 ] && echo 1 || echo 0)"
+check "config dir, after the move: next session prints nothing" "$([ -z "$(runc "$V1" "$C2" "$C2/cfg" part 1 1)" ] && echo 1 || echo 0)"
+C3="$TMP_DIR/c3"; mkdir -p "$(T "$C3")"; printf 'x\n' > "$(T "$C3")/theirs.md"
+start "$V1" "$C3" >/dev/null; run "$V1" "$C3" choose elsewhere >/dev/null
+runc "$V1" "$C3" "$C3/cfg" part 1 1 >/dev/null
+check "config dir, recorded alternate folder: moved and the recorded choice follows it" "$([ -f "$C3/cfg/rules/shared-rules-plugin/.shared-rules.manifest" ] && [ "$(cat "$C3/data/target")" = "$C3/cfg/rules/shared-rules-plugin" ] && [ -f "$(T "$C3")/theirs.md" ] && [ ! -e "$C3/cfg/rules/shared-rules" ] && echo 1 || echo 0)"
+check "config dir, recorded alternate folder: next session prints nothing" "$([ -z "$(runc "$V1" "$C3" "$C3/cfg" part 1 1)" ] && echo 1 || echo 0)"
+C4="$TMP_DIR/c4"; mkdir -p "$C4"; start "$V1" "$C4" >/dev/null
+check "config dir set to ~/.claude/ (trailing slash): same folder, nothing moved or printed" "$([ -z "$(runc "$V1" "$C4" "$C4/.claude/" part 1 1)" ] && [ -f "$(T "$C4")/.shared-rules.manifest" ] && echo 1 || echo 0)"
+
 # --- Release guard: every bundled rule is in the history the next version will check ---
 ok=1; while IFS= read -r f; do grep -qxF "$(sha "$PLUGIN/rules/$f")  $f" "$PLUGIN/rules-history.txt" || ok=0; done < <(cd "$PLUGIN/rules" && find . -type f | sed 's#^\./##')
 check "release: every bundled rule (subfolders too) is in rules-history.txt" "$ok"

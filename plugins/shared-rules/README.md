@@ -90,6 +90,10 @@ tools `find`, `awk`, `sed`, `cp`, `mv` and `sha256sum` or `shasum`.
   update.
 - The plugin's data folder (`~/.claude/plugins/data/...`): the session's rendered output,
   your choices, and a lock. Session files are deleted after two days.
+- If you set `CLAUDE_CONFIG_DIR`, Claude Code reads your personal rules from
+  `$CLAUDE_CONFIG_DIR/rules/`, so every `~/.claude/` path above is under
+  `$CLAUDE_CONFIG_DIR/` instead. A folder an earlier version left in `~/.claude/rules/`
+  is moved there, your edits with it.
 
 **It deletes:** only files it installed itself and you haven't changed. It deletes
 nothing of yours: your edits and additions are moved, never removed.
