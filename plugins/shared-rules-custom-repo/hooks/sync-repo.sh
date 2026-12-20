@@ -1,6 +1,7 @@
 #!/bin/bash
 # SessionStart hook of the shared-rules-custom-repo add-on. Fetches the rules repo the
-# user configured and mirrors its rules/ folder into ~/.claude/rules/shared-rules-custom-repo/,
+# user configured and mirrors its rules/ folder into ~/.claude/rules/shared-rules-custom-repo/
+# ($CLAUDE_CONFIG_DIR/rules/shared-rules-custom-repo/ when that is set),
 # where Claude Code loads them natively. Changes upstream apply at once (auto) or only
 # after the user approves the exact version (ask). The folder is a mirror: edit the repo.
 # Must never block or fail the session: every failure falls through to exit 0.
@@ -14,7 +15,11 @@ DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.cache/$NAME}"
 CACHE="$DATA/repo"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SELF="$ROOT/hooks/$(basename "$0")"
-RULES_HOME="$HOME/.claude/rules"
+# Claude Code reads personal rules from $CLAUDE_CONFIG_DIR/rules/ when that is set, else
+# ~/.claude/rules/. Versions before this one always used ~/.claude/rules/ (LEGACY_RULES_HOME).
+CONFIG_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; CONFIG_HOME="${CONFIG_HOME%/}"
+RULES_HOME="$CONFIG_HOME/rules"
+LEGACY_RULES_HOME="$HOME/.claude/rules"
 TARGET="$RULES_HOME/shared-rules-custom-repo"
 MANIFEST=.custom-repo.manifest       # the commit mirrored; not .md, so never loaded as a rule
 REPLACED="$RULES_HOME/.shared-rules-replaced"   # tells shared-rules to stand down
@@ -46,7 +51,7 @@ sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasu
 # Files and symlinks, never directories: a symlink is moved or replaced, never written through.
 files_in() { [ -d "$1" ] && (cd "$1" && find . ! -type d ! -name "$MANIFEST" | sed 's#^\./##' | LC_ALL=C sort); }
 cmd_prefix() { printf 'CLAUDE_PLUGIN_DATA=%q bash %q' "${CLAUDE_PLUGIN_DATA:-}" "$SELF"; }
-new_backup() { printf '%s\n' "$HOME/.claude/shared-rules-backups/$(date +%Y%m%d-%H%M%S)"; }
+new_backup() { printf '%s\n' "$CONFIG_HOME/shared-rules-backups/$(date +%Y%m%d-%H%M%S)"; }
 remember() { [ -n "${sid:-}" ] && [ $# -gt 0 ] && printf '%s\n' "$@" > "$DATA/printed-$sid"; }
 # One fetch, install or decision at a time. A lock older than 2 minutes was left by a
 # killed run, so it never blocks the user's decision for long.
@@ -108,7 +113,23 @@ combine)   # combine both|replace [backup-folder]: alongside the bundled shared-
 esac
 
 # --- Session start ---
+# With CLAUDE_CONFIG_DIR set, a mirror an earlier version put in ~/.claude/rules/ is not
+# where Claude Code looks: move it, and touch its manifest so this session gets it printed.
+migrate_legacy() {
+    [ "$RULES_HOME" = "$LEGACY_RULES_HOME" ] && return 0
+    local old="$LEGACY_RULES_HOME/$(basename "$TARGET")"
+    if [ -f "$old/$MANIFEST" ] && [ ! -e "$TARGET" ]; then
+        mkdir -p "$RULES_HOME" && mv "$old" "$TARGET" && touch "$TARGET/$MANIFEST" &&
+            echo "[$NAME] CLAUDE_CONFIG_DIR is set, so Claude Code loads personal rules from $RULES_HOME, not $LEGACY_RULES_HOME. Moved this add-on's rules folder there."
+    fi
+    if [ -e "$LEGACY_RULES_HOME/.shared-rules-replaced" ] && [ ! -e "$REPLACED" ]; then
+        mkdir -p "$RULES_HOME" && mv "$LEGACY_RULES_HOME/.shared-rules-replaced" "$REPLACED"
+    fi
+    return 0
+}
+
 render() {
+    migrate_legacy
     local pending="" changed new=() f
     if [ -z "$REPO_URL" ]; then
         echo "[$NAME] No rules repository is set, so no custom rules were loaded. Set one with /plugin configure shared-rules-custom-repo@claude-rules (rules_repo)."
@@ -197,7 +218,7 @@ render() {
         echo "This add-on loads rules from $SHOWN_URL. The shared-rules plugin, which it depends on, also installs its own bundled rule set. Ask the user, before other work, whether they want:"
         echo "1. Both sets (the default until they answer). Run:"
         echo "    $(cmd_prefix) combine both"
-        echo "2. Only their own repo's rules: the bundled set moves to a backup folder (default ~/.claude/shared-rules-backups/<date-time>, or one they name) and stops being installed. Run:"
+        echo "2. Only their own repo's rules: the bundled set moves to a backup folder (default $CONFIG_HOME/shared-rules-backups/<date-time>, or one they name) and stops being installed. Run:"
         echo "    $(cmd_prefix) combine replace [backup-folder]"
     fi
     if [ -n "$pending" ]; then
