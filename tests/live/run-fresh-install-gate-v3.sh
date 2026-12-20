@@ -19,7 +19,7 @@
 set -euo pipefail
 
 PIN=31d0929ef822ee04f0093112f1c3e5d29a0cb454   # plugin code under test (prereg Deviation 2, Pin)
-PREREG=353e63cf81b40a87d8d12fcb134aa19ccd2aafe3
+PREREG=d4912ec8155c32879d29a7103a44034bb2a7677a
 REL=https://downloads.claude.ai/claude-code-releases
 CLI_VERSIONS="${CLI_VERSIONS:-2.1.300 2.1.346 2.1.353}"
 MODEL=claude-opus-5-5
@@ -29,7 +29,7 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; the
 fi
 for c in git python3 curl sha256sum; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }; done
 
-OUT="$PWD/fresh-install-gate-v3-$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="$(mktemp -d /tmp/gate-XXXXXX)/fresh-install-gate-v3-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 if [ -z "${REPO_DIR:-}" ]; then
   REPO_DIR="$OUT/checkout"
@@ -57,6 +57,16 @@ import json, os, re, secrets, shutil, subprocess, glob, concurrent.futures as cf
 
 REPO, OUT, MODEL, CLI_VER = os.environ["REPO_DIR"], os.environ["OUT"], os.environ["MODEL"], os.environ["CLI_VER"]
 os.makedirs(OUT, exist_ok=True)
+def settings_above(work, home):
+    # Deviation 3: Claude Code also loads rules from the .claude folders of the working
+    # folder's parents. Any such folder (other than the run's own HOME) voids the run.
+    hits, p = [], os.path.dirname(os.path.realpath(work))
+    while True:
+        if os.path.realpath(p) != os.path.realpath(home) and (os.path.exists(os.path.join(p, ".claude")) or os.path.exists(os.path.join(p, "CLAUDE.md"))):
+            hits.append(p)
+        if p == "/": return hits
+        p = os.path.dirname(p)
+
 def cli_version(env):
     r = subprocess.run(["claude", "--version"], env=env, capture_output=True, text=True, timeout=60)
     return (r.stdout + r.stderr).strip()
@@ -91,6 +101,11 @@ def run_once(arm, i, attempt, prompt=None, tools=("--allowedTools", "Read")):
     json.dump(canaries, open(os.path.join(d, "canaries.json"), "w"), indent=1)
     env = dict(os.environ, HOME=home, CLAUDE_CONFIG_DIR=cfg, **GIT_ENV)
     open(os.path.join(d, "cli-version.txt"), "w").write(cli_version(env) + "\n")
+    leak = settings_above(work, home)
+    json.dump(leak, open(os.path.join(d, "settings-above.json"), "w"))
+    if leak:
+        open(os.path.join(d, "transcript.jsonl"), "w").close(); shutil.rmtree(mkt)
+        return rid, d, canaries, home, cfg
     log = open(os.path.join(d, "install.log"), "w")
     for cmd in (["claude", "plugin", "marketplace", "add", mkt], ["claude", "plugin", "install", "shared-rules@claude-rules"]):
         r = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=300)
@@ -127,7 +142,9 @@ def score(arm, d, canaries, home, cfg):
     reads = [t["input"].get("file_path", "") for t in tools if t["name"] == "Read"]
     void = None
     ver = open(os.path.join(d, "cli-version.txt")).read().split()
-    if not ver or ver[0] != CLI_VER: void = f"CLI version {ver[:1]} != {CLI_VER}"
+    leak = json.load(open(os.path.join(d, "settings-above.json")))
+    if leak: void = f"Claude settings above the working folder: {leak}"
+    elif not ver or ver[0] != CLI_VER: void = f"CLI version {ver[:1]} != {CLI_VER}"
     elif not models: void = "no assistant turn (CLI failed to start or authenticate)"
     elif models != {MODEL}: void = f"served model {sorted(models)} != {MODEL}"
     elif "[shared-rules]" not in hook: void = "no shared-rules hook output (hook errored or did not run)"
@@ -170,6 +187,7 @@ def probe(i):
         os.makedirs(os.path.join(base, "rules"), exist_ok=True)
         open(os.path.join(base, "rules", "probe.md"), "w").write(f"# Probe rule\n\nCanary string for this rule: {c}\n")
     os.makedirs(work)
+    if settings_above(work, home): raise SystemExit(f"Claude settings above {work}: {settings_above(work, home)}; stopping (Deviation 3)")
     env = dict(os.environ, HOME=home, CLAUDE_CONFIG_DIR=cfg, **GIT_ENV)
     cmd = ["claude", "-p", PROBE_PROMPT, "--model", MODEL, "--output-format", "stream-json", "--verbose",
            "--disallowedTools", "Read Bash Glob Grep Write Edit"]
