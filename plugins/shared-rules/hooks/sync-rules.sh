@@ -157,9 +157,12 @@ render() {
     if [ ! -e "$t" ]; then
         # First install, or a fresh container: nothing is loaded natively yet.
         while IFS= read -r f; do new+=("$f"); done < <(install_into "$t" "")
-        echo "[$NAME] Installed rules version $VERSION into $t; Claude Code loads them natively from the next session on. This session's copy follows."
+        # Clients differ in when they read the rules folder: some before this hook made it,
+        # some after (then the rules are already in context). Printing them too loaded
+        # them twice there, so name the files and let Claude read the ones it lacks.
+        echo "[$NAME] Installed rules version $VERSION into $t. Claude Code loads that folder at launch, natively from the next session on; in this session, depending on the client, it read the folder either before this hook created it (the rules are not in your context) or after (they are, as those files' contents). The rule text is not printed here, so that it never loads twice."
         remember "${new[@]}"
-        print_rules "$t" "${new[@]}"
+        notice_rules "$t" "${new[@]}"
     elif [ ! -f "$t/$MANIFEST" ]; then
         # A folder of that name exists and isn't ours: never touch it unasked.
         echo "=== shared-rules: install location needs the user's decision ==="
@@ -207,6 +210,22 @@ render() {
             echo "    diff -ru $(printf %q "$t") $(printf %q "$BUNDLED")"
         fi
     fi
+}
+
+# The first-install notice: the rule files to read if their text isn't in context yet,
+# then the path-scoped listing exactly as print_rules gives it.
+notice_rules() {
+    local dir="$1" f always=() scoped=(); shift
+    for f in "$@"; do
+        case "$f" in *.md) ;; *) continue ;; esac
+        if print_rules "$dir" "$f" | grep -qx '=== path-scoped rules ==='; then scoped+=("$f"); else always+=("$f"); fi
+    done
+    if [ ${#always[@]} -gt 0 ]; then
+        echo "Before other work, check your context for each file below. Read in full, with the Read tool, every one whose text is not already there; skip the ones that are."
+        for f in "${always[@]}"; do echo "    $dir/$f"; done
+    fi
+    [ ${#scoped[@]} -gt 0 ] && print_rules "$dir" "${scoped[@]}"
+    return 0
 }
 
 # ==== shared tail: kept identical in both plugins (tests/shared-tail.test.sh checks) ====

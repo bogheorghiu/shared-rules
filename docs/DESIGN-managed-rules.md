@@ -40,6 +40,10 @@ not yet checked on macOS or in the desktop app.
      loaded the rules natively.
    - If the hook writes or changes files this session (first install, or an approved
      update), it prints exactly those files once. They are not loaded yet this session.
+   - **First install, since 2026-12-20:** the hook names the files instead of printing
+     them, and tells Claude to read the ones whose text is not already in context. One
+     cloud client reads the rules folder after the hook has made it, so printing the
+     text there loaded it twice. Ship check: `tests/live/PREREG-fresh-install-notice.md`.
    - Cloud sessions start with an empty HOME every time, so they hit the first-install
      path on each start: the hook installs and prints every session, which is the
      behaviour they have today.

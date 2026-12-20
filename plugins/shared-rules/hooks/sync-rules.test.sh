@@ -57,7 +57,11 @@ V2="$TMP_DIR/v2"
 A="$TMP_DIR/a"; mkdir -p "$A"
 o=$(start "$V1" "$A"); rc=$?
 check "first install: exits 0" "$([ $rc -eq 0 ] && echo 1 || echo 0)"
-check "first install: prints the rules for this session" "$([ "$(has "$o" KEEP_V1)" = 1 ] && [ "$(has "$o" DROP_V1)" = 1 ] && echo 1 || echo 0)"
+# Some clients read the rules folder after this hook made it, so printing the text too
+# loaded it twice: the first install names the files instead (PREREG-fresh-install-notice.md).
+check "first install: names every rule file to read" "$([ "$(has "$o" "$(T "$A")/keep.md")" = 1 ] && [ "$(has "$o" "$(T "$A")/drop.md")" = 1 ] && [ "$(has "$o" "$(T "$A")/change.md")" = 1 ] && echo 1 || echo 0)"
+check "first install: prints no rule text" "$([ "$(has "$o" KEEP_V1)" = 0 ] && [ "$(has "$o" DROP_V1)" = 0 ] && [ "$(has "$o" CHANGE_V1)" = 0 ] && echo 1 || echo 0)"
+check "first install: says to read only what is not already in context" "$([ "$(has "$o" 'Read tool')" = 1 ] && [ "$(has "$o" 'not already there')" = 1 ] && echo 1 || echo 0)"
 check "first install: says they load natively from the next session" "$(has "$o" 'from the next session')"
 check "first install: folder holds exactly the bundled rules" "$(same_tree "$(T "$A")" "$V1/rules")"
 check "first install: folder carries the plugin's manifest" "$([ -f "$(T "$A")/.shared-rules.manifest" ] && echo 1 || echo 0)"
@@ -182,7 +186,7 @@ check "apply whose copies fail: the user's change is safe in the backup" "$([ -f
 CC="$TMP_DIR/cc"; mkdir -p "$CC"
 cc() { printf '{"session_id":"%s"}' "$1" | env -i HOME="$CC" PATH="$PATH" CLAUDE_PLUGIN_DATA="$CC/data" bash "$V1/hooks/sync-rules.sh" part 1 1 > "$TMP_DIR/cc-$1.out"; }
 cc sessA & cc sessB & wait
-check "concurrent first starts: both sessions get the rules" "$([ "$(has "$(cat "$TMP_DIR/cc-sessA.out")" KEEP_V1)" = 1 ] && [ "$(has "$(cat "$TMP_DIR/cc-sessB.out")" KEEP_V1)" = 1 ] && echo 1 || echo 0)"
+check "concurrent first starts: both sessions get the rules" "$([ "$(has "$(cat "$TMP_DIR/cc-sessA.out")" keep.md)" = 1 ] && [ "$(has "$(cat "$TMP_DIR/cc-sessB.out")" keep.md)" = 1 ] && echo 1 || echo 0)"
 
 # --- Replaced by the user's own rule set (the custom-repo add-on's choice) ---
 G="$TMP_DIR/g"; mkdir -p "$G/.claude/rules" "$G/shared-rules-custom-repo-claude-rules"; touch "$G/.claude/rules/.shared-rules-replaced"
@@ -193,7 +197,7 @@ o=$(start "$V1" "$G")
 check "replaced, add-on gone: says how to switch the bundled rules back on" "$([ "$(has "$o" 'no longer seems installed')" = 1 ] && [ "$(has "$o" ' restore')" = 1 ] && [ ! -e "$(T "$G")" ] && echo 1 || echo 0)"
 cmd=$(printf '%s\n' "$o" | grep -E '^ +CLAUDE_PLUGIN_DATA=.* restore$' | sed 's/^ *//')
 env -i HOME="$G" PATH="$PATH" bash -c "$cmd" >/dev/null 2>&1
-check "restore: the bundled rules install at the next start" "$(has "$(start "$V1" "$G")" KEEP_V1)"
+check "restore: the bundled rules install at the next start" "$([ "$(has "$(start "$V1" "$G")" "$(T "$G")/keep.md")" = 1 ] && [ -f "$(T "$G")/keep.md" ] && echo 1 || echo 0)"
 
 # --- A later start of the installing session (/compact, resume) prints the rules again ---
 K="$TMP_DIR/k"; mkdir -p "$K"
@@ -215,23 +219,29 @@ crlf.md|---\r\npaths:\r\n  - "x/**"\r\n---\r\n# Crlf\r\nCRLF_BODY\r\n
 unclosed.md|---\n# Dashes, no frontmatter\npaths: in prose\nUNCLOSED_BODY\n
 sub/nested.md|# Nested\nNESTED_BODY\n
 EOF
-H="$TMP_DIR/h"; mkdir -p "$H"; o=$(start "$TMP_DIR/fmt" "$H")
+# First install: always-on rules are named to read, path-scoped ones listed as before.
+H0="$TMP_DIR/h0"; mkdir -p "$H0"; o=$(start "$TMP_DIR/fmt" "$H0")
+check "first install: always-on and unclosed-frontmatter rules named to read, bodies not printed" "$([ "$(has "$o" "    $(T "$H0")/always.md")" = 1 ] && [ "$(has "$o" "    $(T "$H0")/unclosed.md")" = 1 ] && [ "$(has "$o" "    $(T "$H0")/sub/nested.md")" = 1 ] && [ "$(has "$o" ALWAYS_BODY)" = 0 ] && [ "$(has "$o" UNCLOSED_BODY)" = 0 ] && echo 1 || echo 0)"
+check "first install: path-scoped rules listed with their paths, not named to read" "$([ "$(has "$o" '=== path-scoped rules ===')" = 1 ] && [ "$(has "$o" 'src/**')" = 1 ] && [ "$(has "$o" "    $(T "$H0")/scoped.md")" = 0 ] && [ "$(has "$o" SCOPED_BODY)" = 0 ] && [ "$(has "$o" CRLF_BODY)" = 0 ] && echo 1 || echo 0)"
+# Paths that still print rule text (here: a folder of that name that isn't ours).
+H="$TMP_DIR/h"; mkdir -p "$(T "$H")"; o=$(start "$TMP_DIR/fmt" "$H")
 check "always-on rule printed" "$(has "$o" ALWAYS_BODY)"
 check "path-scoped rule listed, body not printed" "$([ "$(has "$o" scoped.md)" = 1 ] && [ "$(has "$o" SCOPED_BODY)" = 0 ] && echo 1 || echo 0)"
 check "CRLF frontmatter still recognised as path-scoped" "$([ "$(has "$o" CRLF_BODY)" = 0 ] && echo 1 || echo 0)"
 check "unclosed frontmatter: rule printed in full" "$(has "$o" UNCLOSED_BODY)"
-check "rules in subfolders installed and printed" "$([ -f "$(T "$H")/sub/nested.md" ] && [ "$(has "$o" NESTED_BODY)" = 1 ] && echo 1 || echo 0)"
+check "rules in subfolders installed and printed" "$([ -f "$(T "$H0")/sub/nested.md" ] && [ "$(has "$o" NESTED_BODY)" = 1 ] && echo 1 || echo 0)"
 
 # --- Slicing: output over the 10,000-character hook limit is split across hooks ---
+# Each home holds a folder of that name that isn't ours, a path that prints every rule.
 BIG="$TMP_DIR/big"; make_plugin "$BIG" 0.1.0 < <(for i in 1 2 3 4 5 6 7 8; do printf 'big%s.md|# Big rule %s\\nBIGMARK_%s\\n%s\\n\n' "$i" "$i" "$i" "$(head -c 3000 /dev/zero | tr '\0' 'x')"; done)
 part() { printf '{"session_id":"%s"}' "$2" | env -i HOME="$1" PATH="$PATH" CLAUDE_PLUGIN_DATA="$1/data" bash "$BIG/hooks/sync-rules.sh" part "$3" "$4"; }
-H11="$TMP_DIR/h11"; mkdir -p "$H11"; all=""; maxlen=0
+H11="$TMP_DIR/h11"; mkdir -p "$H11"; mkdir -p "$(T "$H11")"; all=""; maxlen=0
 for k in 1 2 3 4 5 6; do o=$(part "$H11" sessA "$k" 6); all="$all$o"; [ ${#o} -gt $maxlen ] && maxlen=${#o}; done
 check "slicing: every slice under 10,000 characters (max ${maxlen})" "$([ $maxlen -le 10000 ] && echo 1 || echo 0)"
 ok=1; for i in 1 2 3 4 5 6 7 8; do [ "$(printf '%s' "$all" | grep -c "BIGMARK_$i\$")" = 1 ] || ok=0; done
 check "slicing: all slices together carry every rule exactly once" "$ok"
 check "slicing: unused slices print nothing" "$([ -z "$(part "$H11" sessA 6 6)" ] && echo 1 || echo 0)"
-H12="$TMP_DIR/h12"; mkdir -p "$H12"
+H12="$TMP_DIR/h12"; mkdir -p "$H12"; mkdir -p "$(T "$H12")"
 for k in 1 2 3 4 5 6; do part "$H12" sessB "$k" 6 > "$TMP_DIR/par$k.out" & done; wait
 ok=1; for i in 1 2 3 4 5 6 7 8; do [ "$(cat "$TMP_DIR"/par*.out | grep -c "BIGMARK_$i\$")" = 1 ] || ok=0; done
 check "slicing: six parallel slices still carry every rule exactly once" "$ok"
@@ -240,10 +250,10 @@ t0=$(date +%s); part "$H12" sessQ 1 6 >/dev/null; part "$H12" sessQ 2 6 >/dev/nu
 check "silent session: other slices return at once" "$([ $(( $(date +%s) - t0 )) -lt 5 ] && echo 1 || echo 0)"
 # A later start reusing the session id: a slice that runs before slice 1 has rendered
 # must wait for this start's render, not print the previous start's.
-H16="$TMP_DIR/h16"; mkdir -p "$H16"; part "$H16" sessR 1 6 >/dev/null; sleep 6
+H16="$TMP_DIR/h16"; mkdir -p "$H16"; mkdir -p "$(T "$H16")"; part "$H16" sessR 1 6 >/dev/null; sleep 6
 part "$H16" sessR 2 6 > "$TMP_DIR/early2.out" & sleep 1; part "$H16" sessR 1 6 >/dev/null; wait
 check "a slice never prints a previous start's render" "$([ "$(has "$(cat "$TMP_DIR/early2.out")" BIGMARK_)" = 0 ] && echo 1 || echo 0)"
-H13="$TMP_DIR/h13"; mkdir -p "$H13"; o1=$(part "$H13" sessO 1 2); o=$(part "$H13" sessO 2 2)
+H13="$TMP_DIR/h13"; mkdir -p "$H13"; mkdir -p "$(T "$H13")"; o1=$(part "$H13" sessO 1 2); o=$(part "$H13" sessO 2 2)
 RF=$(ls "$H13"/data/render-sessO-*.txt 2>/dev/null | head -1)
 check "overflow: last hook says more rules did not fit, and where to read" "$([ "$(has "$o" 'did not fit')" = 1 ] && [ -n "$RF" ] && [ "$(has "$o" "$RF")" = 1 ] && echo 1 || echo 0)"
 ln=$(printf '%s' "$o" | sed -n 's/.* from line \([0-9]*\) to the end.*/\1/p')
@@ -252,7 +262,7 @@ first_left=$(sed -n "${ln:-0}p" "$RF" 2>/dev/null)
 last_in=$(head -n "$(( ${ln:-1} - 1 ))" "$RF" | grep '^=== ' | tail -1)
 check "overflow: that line is where the first left-out rule begins" "$([ -n "$ln" ] && [ -n "$last_in" ] && case "$first_left" in "=== "*) true ;; *) false ;; esac && [ "$(has "$two" "$first_left")" = 0 ] && [ "$(has "$two" "$last_in")" = 1 ] && echo 1 || echo 0)"
 UTF="$TMP_DIR/utf"; make_plugin "$UTF" 0.1.0 < <(printf 'dashes.md|# Dashes\\nx%s\\n\n' "$(for _ in $(seq 1 8000); do printf '\342\200\224'; done)")
-H14="$TMP_DIR/h14"; mkdir -p "$H14"
+H14="$TMP_DIR/h14"; mkdir -p "$H14"; mkdir -p "$(T "$H14")"
 upart() { printf '{"session_id":"u"}' | env -i HOME="$H14" PATH="$PATH" LANG=C.UTF-8 CLAUDE_PLUGIN_DATA="$H14/data" bash "$UTF/hooks/sync-rules.sh" part "$1" 6; }
 ok=1; dashes=0
 for k in 1 2 3 4 5 6; do o=$(upart $k); printf '%s' "$o" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || ok=0; dashes=$((dashes + $(printf '%s' "$o" | grep -o $'\xe2\x80\x94' | wc -l))); done
