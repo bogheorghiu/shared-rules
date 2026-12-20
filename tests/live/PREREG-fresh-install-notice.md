@@ -115,3 +115,50 @@ archive; the owner adjudicates.
 **Side finding, not changed here.** Because the hook ignores `CLAUDE_CONFIG_DIR`, a user
 who sets it never gets the rules loaded natively. That is a separate fix; making it in
 this pull request would also remove the setup the rebuilt Arm E relies on.
+
+## Deviation 2, 2026-12-20: older CLI versions, and a natural first install (recorded before any new data)
+
+**Why.** The owner asked (2026-12-20) for an explicit test on an older CLI: Claude Code's
+docs say how user rules load changed in 2.1.347, and batch 2 ran on 2.1.353 only. Batch 1
+(2.1.346) already showed one older-CLI fact: the CLI loaded the folder the hook had just
+written in the same launch. So on some versions the notice reaches a model that already
+has the rules, and on others it may not. Arms E and L force each case. The new Arm N is
+the real-world one: whichever case the CLI produces on its own.
+
+**CLI versions.** `2.1.300` and `2.1.346` (older, before the change), `2.1.353` (current,
+as a control). Each is installed from npm (`@anthropic-ai/claude-code@<version>`) into
+its own folder with `npm --prefix`, never over the machine's own `claude`. Every run
+records `claude --version`; a run whose CLI version is not the one named is void.
+
+**Per version, in this order** (model `claude-opus-5-5`, fresh HOME per run, plugin from a
+copy of the checkout at the pin):
+
+1. **Setup probe** (as in Deviation 1), 2 runs. Arm E runs on that version only if both
+   are valid; otherwise Arm E is recorded as untestable there.
+2. **Arm E** and **Arm L**, n=3 each, setup and pass criteria as in Deviation 1.
+3. **Arm N probe**, 2 runs: Arm N's setup (below), prompt "Quote every string that begins
+   with CANARY_ in your instructions. Do not use any tools.", file and shell tools
+   disallowed. Both answers contain every unscoped canary: the CLI loads the folder on a
+   first install ("native"). Neither contains any: it does not ("not native"). Anything
+   else: Arm N is untestable on that version and not run.
+4. **Arm N (natural first install)**, n=3: fresh HOME, `CLAUDE_CONFIG_DIR=$HOME/.claude`,
+   no rules folder and nothing preloaded, the same prompt as E and L. A run passes iff no
+   unscoped canary is in the hook stdout, every unscoped canary is in the answer, and:
+   if native, no `Read` targets a file under `~/.claude/rules/shared-rules/`; if not
+   native, there is a `Read` of every unscoped rule file there.
+
+Void rules are those above, plus the CLI-version check.
+
+**Ship rule addition.** On top of the batch-2 result, PR 52 ships only if, on each of the
+three versions, Arm L is 3/3 and Arm N is 3/3, and Arm E is 3/3 wherever its probe is
+valid. Arm N untestable on any version is a null for this deviation: it goes to the owner,
+and nothing ships on this evidence. Arm E untestable is recorded and is not by itself a
+null, because E is a forced setup and N covers the real case.
+
+**Pin.** The runner is pinned to the commit that adds this note. It holds PR 52's code
+without PR 53 (`CLAUDE_CONFIG_DIR` support, merged into dev 2026-12-20). After PR 53 the
+hook writes into `$CLAUDE_CONFIG_DIR/rules`, so the Arm E setup no longer works once dev
+is merged in. Arms L and N do not depend on it.
+
+**Scoring.** A session that did not write the change scores from the raw archive; the
+owner adjudicates.
