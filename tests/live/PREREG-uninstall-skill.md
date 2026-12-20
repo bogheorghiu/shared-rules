@@ -73,3 +73,22 @@ add Haiku beside Opus, so the change is shown to work on the smallest current mo
   on both models.** A model with fewer is a null for the whole PR.
 - The void rule for "the skill did not load" gets fixed after the first batch's archive
   is read. That fix will be recorded as Deviation 2 before any new run.
+
+## Deviation 2, 2026-12-20: where the "skill loaded" check looks (recorded before any new data)
+
+Why: in batch 1 (archive `uninstall-skill-test-20261220T121127Z`, CLI 2.1.353), all 12
+runs were void for "skill text not in transcript". A read-only look at the archive found
+the marker in 0 of the 12 stdout streams (`--output-format stream-json`) and in all 12
+of the CLI's saved session files, inside a `user` entry with `isMeta: true` that starts
+"Base directory for this skill: …/skills/uninstall". So in `-p` mode the skill's body
+goes to the model but never reaches stdout, and the void rule was checking a stream
+that never carries it.
+
+Change: a run is void for "the skill did not load" only if no entry in the saved session
+file `$CLAUDE_CONFIG_DIR/projects/*/<session_id>.jsonl` (the session id comes from the
+run's stdout) has `type` `user`, `isMeta` true, and the marker in its content. The
+runner also saves its console output to `console.log`. Nothing else changes.
+
+Batch 1 stays void and is not scored: its recorded endpoints count for nothing, and
+Arm R never ran in it. The ship rule (Deviation 1, both models, 3/3 on each arm) is
+judged on a new batch only.
