@@ -32,6 +32,7 @@ cmd() { local h="$1" u="$2"; shift 2
     env -i HOME="$h" PATH="$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
         CLAUDE_PLUGIN_DATA="$h/data" CLAUDE_PLUGIN_OPTION_RULES_REPO="$u" bash "$HOOK" "$@"; }
 T() { echo "$1/.claude/rules/shared-rules-custom-repo"; }
+same_rules_count() { find "$(T "$1")" -type f | wc -l; }
 same_rules() { diff -r -x .custom-repo.manifest "$(T "$1")" "$2/rules" >/dev/null 2>&1 && echo 1 || echo 0; }
 repo() { mkdir -p "$1/rules"; git -C "$1" init -q; }
 commit() { git -C "$1" add -A && git -C "$1" commit -qm "$2"; }
@@ -205,6 +206,30 @@ CD="$TMP_DIR/cd"; mkdir -p "$CD"; start "$CD" "file://$SRC4" >/dev/null; cmd "$C
 o=$(startc "$CD" "file://$SRC4" "$CD/cfg")
 check "config dir, mirror from an earlier version in ~/.claude: moved, with the replaced marker" "$([ -f "$CD/cfg/rules/shared-rules-custom-repo/.custom-repo.manifest" ] && [ ! -e "$(T "$CD")" ] && [ -e "$CD/cfg/rules/.shared-rules-replaced" ] && [ ! -e "$CD/.claude/rules/.shared-rules-replaced" ] && echo 1 || echo 0)"
 check "config dir, moved mirror: says so and prints its rules for this session" "$([ "$(has "$o" 'Moved this add-on')" = 1 ] && [ "$(has "$o" '=== rule:')" = 1 ] && echo 1 || echo 0)"
+
+# --- Uninstall: the user runs it before /plugin uninstall ---
+UA="$TMP_DIR/ua"; mkdir -p "$UA"; start "$UA" "file://$SRC4" >/dev/null; cmd "$UA" "file://$SRC4" combine both >/dev/null
+o=$(cmd "$UA" "file://$SRC4" uninstall)
+check "uninstall plan: lists the mirrored files and the remove command, changes nothing" "$([ "$(has "$o" "    two.md")" = 1 ] && [ "$(has "$o" 'uninstall remove')" = 1 ] && [ "$(has "$o" 'remove leave')" = 0 ] && [ -f "$(T "$UA")/.custom-repo.manifest" ] && echo 1 || echo 0)"
+o=$(cmd "$UA" "file://$SRC4" uninstall remove)
+check "uninstall, nothing changed: removes the whole folder and says how to uninstall the add-on" "$([ ! -e "$(T "$UA")" ] && [ "$(has "$o" 'plugin uninstall shared-rules-custom-repo')" = 1 ] && echo 1 || echo 0)"
+check "uninstall: nothing left to remove says so" "$(has "$(cmd "$UA" "file://$SRC4" uninstall)" 'nothing to remove')"
+mk_mine() { mkdir -p "$1"; start "$1" "file://$SRC4" >/dev/null; cmd "$1" "file://$SRC4" combine both >/dev/null
+    f=$(cd "$(T "$1")" && find . -name '*.md' | sed 's#^\./##' | LC_ALL=C sort | head -1); echo MY_EDIT >> "$(T "$1")/$f"
+    printf '# Mine\nMINE_BODY\n' > "$(T "$1")/mine.md"; echo "$f"; }
+UB="$TMP_DIR/ub"; ef=$(mk_mine "$UB")
+o=$(cmd "$UB" "file://$SRC4" uninstall)
+check "uninstall plan, user changes: names the edited and added files and offers all three choices" "$([ "$(has "$o" "    $ef")" = 1 ] && [ "$(has "$o" mine.md)" = 1 ] && [ "$(has "$o" 'remove leave')" = 1 ] && [ "$(has "$o" 'remove backup')" = 1 ] && [ "$(has "$o" 'remove delete')" = 1 ] && echo 1 || echo 0)"
+cmd "$UB" "file://$SRC4" uninstall remove >/dev/null 2>&1; rc=$?
+check "uninstall, user changes and no choice given: refuses and deletes nothing" "$([ $rc -ne 0 ] && [ -f "$(T "$UB")/.custom-repo.manifest" ] && [ "$(same_rules_count "$UB")" -gt 2 ] && echo 1 || echo 0)"
+cmd "$UB" "file://$SRC4" uninstall remove leave >/dev/null
+check "uninstall leave: only the user's files stay, without the manifest" "$([ "$(cd "$(T "$UB")" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = "$(printf './%s\n./mine.md\n' "$ef" | LC_ALL=C sort | tr '\n' ' ')" ] && grep -q MY_EDIT "$(T "$UB")/$ef" && echo 1 || echo 0)"
+UC="$TMP_DIR/uc"; ef=$(mk_mine "$UC"); cmd "$UC" "file://$SRC4" uninstall remove backup "$UC/bk" >/dev/null
+check "uninstall backup: the user's files are in the backup folder, the mirror is gone" "$([ ! -e "$(T "$UC")" ] && grep -q MY_EDIT "$UC/bk/$ef" && [ -f "$UC/bk/mine.md" ] && [ "$(find "$UC/bk" -type f | wc -l)" -eq 2 ] && echo 1 || echo 0)"
+UD="$TMP_DIR/ud"; mk_mine "$UD" >/dev/null; cmd "$UD" "file://$SRC4" uninstall remove delete >/dev/null
+check "uninstall delete: the mirror is gone, the user's files with it" "$([ ! -e "$(T "$UD")" ] && echo 1 || echo 0)"
+UE="$TMP_DIR/ue"; mkdir -p "$UE"; start "$UE" "file://$SRC4" >/dev/null; cmd "$UE" "file://$SRC4" combine replace "$UE/bk" >/dev/null
+check "uninstall plan, bundled set replaced: says shared-rules offers to switch it back on" "$(has "$(cmd "$UE" "file://$SRC4" uninstall)" 'switch it back on')"
 
 echo
 echo "$pass passed, $fail failed"
