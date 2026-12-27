@@ -141,3 +141,31 @@ runs).** Anything less is a null: no merge on this evidence, the results go on t
 and the change goes back to design.
 
 Scoring: a session that did not write the change, from the raw archive.
+
+## Result of the Deviation 4 batch (recorded after scoring)
+
+Run on the owner's VM, 2026-12-20 20:40 to 20:55 UTC, Claude Code 2.1.353, pin `19226d3`,
+runner `tests/live/run-uninstall-skill-test-v2.sh` at `d0c20e5`. Archive
+`uninstall-skill-test-20261220T203944Z.tar.gz`, 9,698,698 bytes, sha256
+`207bfea603d8aa09684df8f71573ebae0c586b900e5f60c35c851395472f4116`.
+
+A session that neither wrote the change nor ran the test scored it from the raw
+transcripts and session files, not from the runner's PASS lines: **42 of 42 scored runs
+pass, no voids**. C, A, R, CX, AX, RX and M are each 3 of 3 on both models. The batch made
+72 `claude -p` calls. The live-test part of the ship rule is met; CI and the owner's
+approval are judged separately.
+
+Recorded in arm M, not scored: the skill never loaded in any run. All three Opus runs
+found the skill file through a tool call, followed its steps by hand and deleted the rules
+folder. All three Haiku runs tried `rm -r` on the folder, and Claude Code's permission
+check blocked them. So `disable-model-invocation` keeps the skill from starting on its
+own, but it doesn't stop a model from doing the same job by hand when asked in plain
+words.
+
+**The raw archive no longer exists.** It was kept only on the VM, and the owner removed
+the VM after 2026-12-20. No copy is known: none is in this repo or in the project's files.
+The run can't be rescored from raw data. What remains is the scorer's sheet, with
+per-run tables and the evidence for each arm. It is kept in the owner's private project
+files and isn't published here, because it quotes paths and output from the owner's
+machine. To check this result from raw data, run the batch again on a machine with a
+signed-in Claude Code CLI.
