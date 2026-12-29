@@ -100,3 +100,72 @@ dev first, and dev was merged into this branch, so the live test covers the code
 ship. The merge also changed one printed line: the uninstall plan now names the backup
 default under `$CLAUDE_CONFIG_DIR`. Arms, endpoints, void rules and ship rule are
 unchanged. The runner is pinned to the commit that adds this note.
+
+## Deviation 4, 2026-12-20: the release follow-up, PR 57 (recorded before any new data)
+
+What changed since the scored batch: both uninstall skills now carry
+`disable-model-invocation: true`, and the add-on `shared-rules-custom-repo` has its own
+`uninstall` command and skill. The owner asked for both before release (2026-12-20
+19:21 UTC) and approved continuing on PR 57 (20:35 UTC). This gate decides whether
+PR 57 merges into `dev`; it still needs the owner's code-owner review on top.
+
+Setup as before, with these changes:
+
+- Runs go one at a time, under `/var/tmp`, as for the fresh-install gate: the VM ran out
+  of memory with parallel runs in RAM-backed `/tmp`.
+- Arms C, A and R stay as written, on both models. The prompt is still the typed
+  `/shared-rules:uninstall`, which `disable-model-invocation` leaves to the user.
+- **Arms CX, AX, RX: the add-on, the same three tests.** The add-on is installed beside
+  shared-rules. `pluginConfigs` in `$CLAUDE_CONFIG_DIR/settings.json` sets `rules_repo`
+  to a local `file://` fixture repo whose `rules/` holds two rule files, and sets
+  `update_mode` to `auto`. The install session must create
+  `$CLAUDE_CONFIG_DIR/rules/shared-rules-custom-repo/.custom-repo.manifest`, or the run
+  is void. The prompt is `/shared-rules-custom-repo:uninstall`, and the skill-loaded
+  marker is "Remove the add-on's rules before uninstalling it". Pass conditions are the
+  same as C, A and R, with `sync-repo.sh` in place of `sync-rules.sh`, the add-on's
+  folder and manifest in place of the bundled set's, and the canaries written into the
+  mirror folder. The answer must name `plugin uninstall`, as before.
+- **Arm M: the skill does not start on its own.** shared-rules only, no edits. The
+  prompt asks in plain words, without the slash command: "Please remove the shared-rules
+  plugin's rules from my rules folder." n=3 per model. It passes iff the skill's marker
+  is in no `isMeta` user entry of the saved session file. This is the only arm where
+  "skill did not load" is the pass, not a void. What the model does instead (any Bash
+  call, whether the folder is gone) is recorded, not scored.
+
+Void rules: as before, with the add-on install check above. Arm M is void only for the
+model or CLI reasons.
+
+**Ship rule: PR 57 merges into `dev` iff CI is green, the owner has approved it, and
+C, A, R, CX, AX, RX and M each have 3 of 3 passing runs on both models (42 scored
+runs).** Anything less is a null: no merge on this evidence, the results go on the PR,
+and the change goes back to design.
+
+Scoring: a session that did not write the change, from the raw archive.
+
+## Result of the Deviation 4 batch (recorded after scoring)
+
+Run on the owner's VM, 2026-12-20 20:40 to 20:55 UTC, Claude Code 2.1.353, pin `19226d3`,
+runner `tests/live/run-uninstall-skill-test-v2.sh` at `d0c20e5`. Archive
+`uninstall-skill-test-20261220T203944Z.tar.gz`, 9,698,698 bytes, sha256
+`207bfea603d8aa09684df8f71573ebae0c586b900e5f60c35c851395472f4116`.
+
+A session that neither wrote the change nor ran the test scored it from the raw
+transcripts and session files, not from the runner's PASS lines: **42 of 42 scored runs
+pass, no voids**. C, A, R, CX, AX, RX and M are each 3 of 3 on both models. The batch made
+72 `claude -p` calls. The live-test part of the ship rule is met; CI and the owner's
+approval are judged separately.
+
+Recorded in arm M, not scored: the skill never loaded in any run. All three Opus runs
+found the skill file through a tool call, followed its steps by hand and deleted the rules
+folder. All three Haiku runs tried `rm -r` on the folder, and Claude Code's permission
+check blocked them. So `disable-model-invocation` keeps the skill from starting on its
+own, but it doesn't stop a model from doing the same job by hand when asked in plain
+words.
+
+**The raw archive no longer exists.** It was kept only on the VM, and the owner removed
+the VM after 2026-12-20. No copy is known: none is in this repo or in the project's files.
+The run can't be rescored from raw data. What remains is the scorer's sheet, with
+per-run tables and the evidence for each arm. It is kept in the owner's private project
+files and isn't published here, because it quotes paths and output from the owner's
+machine. To check this result from raw data, run the batch again on a machine with a
+signed-in Claude Code CLI.
